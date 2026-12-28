@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
-import { NavLink, useParams } from 'react-router';
+import { Link, NavLink, useParams } from 'react-router';
 import { GradeRibbon } from '../components/Book.tsx';
 import { PageHead } from '../components/Layout.tsx';
 import { PRIVACY_TEXT, TERMS } from '../content/legal.ts';
@@ -94,6 +94,9 @@ function Grades() {
           <li>도서관·대여점·공공기관 스티커가 붙었거나 증정·비매품 도장이 찍힌 책</li>
           <li>이미 재고가 많은 책, 불법 복제한 책</li>
         </ul>
+        <p className="hint">
+          받을 수 있는 책이라면 <Link to="/sell">책 팔기·기부</Link>에서 신청해 주세요.
+        </p>
       </section>
       <section>
         <h2>예를 들면</h2>

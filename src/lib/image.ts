@@ -25,3 +25,4 @@ export async function shrinkImage(file: Blob, maxWidth: number, maxChars: number
 
 export const PHOTO_SIZE = { width: 1280, chars: 700_000 };
 export const THUMB_SIZE = { width: 320, chars: 60_000 };
+export const OFFER_PHOTO = { width: 1000, chars: 380_000 };

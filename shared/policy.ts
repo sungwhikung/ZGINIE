@@ -1,4 +1,4 @@
-import type { Book, Order, OrderStatus, ShopSettings } from './types.ts';
+import type { Book, OfferStatus, Order, OrderStatus, ShopSettings } from './types.ts';
 
 export const SUBJECTS = ['국어', '수학', '영어', '과학', '사회/역사', '문학/교양'] as const;
 export const GRADES = ['최상', '상', '중'] as const;
@@ -6,6 +6,8 @@ export const GRADES = ['최상', '상', '중'] as const;
 export const MAX_BOOKS_PER_ORDER = 8;
 /** 입금하지 않은 채로 한 사람이 잡아 둘 수 있는 책 수 */
 export const MAX_UNPAID_BOOKS = 8;
+export const MAX_WISHES = 10;
+export const MAX_OPEN_OFFERS = 5;
 export const DEPOSIT_DEADLINE_DAYS = 3;
 export const MAX_PICKUP_DAYS_AHEAD = 60;
 const MIN_LEAD_DAYS = DEPOSIT_DEADLINE_DAYS + 1;
@@ -26,6 +28,15 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   picked_up: '수령 완료',
   refund_requested: '환불 요청',
   refunded: '환불 완료',
+  cancelled: '취소됨',
+};
+
+export const OFFER_LABEL: Record<OfferStatus, string> = {
+  waiting: '검토 중',
+  accepted: '가져와 주세요',
+  received: '책 받음',
+  listed: '책방에 올림',
+  declined: '받지 않음',
   cancelled: '취소됨',
 };
 
@@ -109,7 +120,7 @@ export function penaltyUntil(strikes: number, now: number): number {
 
 // ---------------------------------------------------------------- 이전 버전 주문 읽기
 
-const LEGACY_STATUS: Record<string, OrderStatus> = {
+export const LEGACY_STATUS: Record<string, OrderStatus> = {
   '입금 대기(예약중)': 'awaiting_deposit',
   '입금 완료(수령 대기)': 'paid',
   '수령 완료': 'picked_up',
@@ -147,6 +158,17 @@ export function normalizeOrder(id: string, raw: Record<string, unknown>): Order 
     closeReason: raw.closeReason ? String(raw.closeReason) : undefined,
     legacy: true,
   };
+}
+
+// ---------------------------------------------------------------- 책 찾기
+
+const squash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** 띄어 쓴 낱말이 모두 들어 있으면 찾은 것으로 본다. ‘수학 정석’으로 「수학의 정석」을 찾는다. */
+export function matchesBook(book: Pick<Book, 'title' | 'author' | 'subject' | 'isbn'>, q: string): boolean {
+  const words = q.split(/\s+/).map(squash).filter(Boolean);
+  const hay = squash(`${book.title} ${book.author} ${book.subject} ${book.isbn ?? ''}`);
+  return words.length > 0 && words.every((w) => hay.includes(w));
 }
 
 // ---------------------------------------------------------------- 표시

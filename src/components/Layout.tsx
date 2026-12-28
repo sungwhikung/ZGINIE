@@ -31,6 +31,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <nav className="top-nav" aria-label="주 메뉴">
             <NavLink to="/books">책방</NavLink>
             <NavLink to="/weekly">위클리</NavLink>
+            <NavLink to="/sell">책 팔기</NavLink>
             <NavLink to="/guide">안내</NavLink>
             {admin && <NavLink to="/admin">동아리 관리</NavLink>}
           </nav>
@@ -68,6 +69,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </Link>
             <Link to="/guide/refund">취소·환불 규정</Link>
             <Link to="/guide/grades">검수 기준</Link>
+            <Link to="/sell">책 팔기·기부</Link>
             {admin && <Link to="/admin">동아리 관리</Link>}
           </nav>
           <address>

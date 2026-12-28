@@ -4,7 +4,8 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const REQUIRED = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'FIREBASE_WEB_CONFIG', 'FIREBASE_SERVICE_ACCOUNT', 'ADMIN_EMAILS'];
-const WORKER = ['FIREBASE_WEB_CONFIG', 'FIREBASE_SERVICE_ACCOUNT', 'ADMIN_EMAILS'];
+const OPTIONAL = ['DISCORD_WEBHOOK_URL', 'KAKAO_REST_KEY'];
+const WORKER = ['FIREBASE_WEB_CONFIG', 'FIREBASE_SERVICE_ACCOUNT', 'ADMIN_EMAILS', ...OPTIONAL];
 
 export function checkSecrets(env, schoolDomain) {
   const get = (k) => (env[k] ?? '').trim();
@@ -33,6 +34,11 @@ export function checkSecrets(env, schoolDomain) {
   if (get('ADMIN_EMAILS') && emails.some((e) => !e.endsWith(`@${schoolDomain}`)))
     errors.push(`ADMIN_EMAILS: @${schoolDomain} 주소만 쉼표로 이어 적어 주세요.`);
 
+  if (get('DISCORD_WEBHOOK_URL') && !/^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(get('DISCORD_WEBHOOK_URL')))
+    errors.push('DISCORD_WEBHOOK_URL: https://discord.com/api/webhooks/ 로 시작하는 주소를 통째로 넣어 주세요.');
+  if (get('KAKAO_REST_KEY') && !/^[\da-zA-Z]{20,64}$/.test(get('KAKAO_REST_KEY')))
+    errors.push('KAKAO_REST_KEY: 카카오 개발자 사이트의 REST API 키만 넣어 주세요.');
+
   const secrets = Object.fromEntries(WORKER.filter((k) => get(k)).map((k) => [k, get(k)]));
   return { missing, errors, secrets };
 }
@@ -43,6 +49,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (missing.length) lines.push('### 아직 배포하지 않았습니다', '', '저장소 Settings → Secrets and variables → Actions에 아래 비밀키를 넣고 다시 실행해 주세요.', '', ...missing.map((k) => `- \`${k}\``));
   if (errors.length) lines.push('### 비밀키를 고쳐 주세요', '', ...errors.map((e) => `- ${e}`));
   if (!lines.length) lines.push('비밀키를 모두 확인했습니다.');
+  for (const k of OPTIONAL) if (!process.env[k]?.trim()) lines.push(`- 선택 기능이 꺼져 있습니다: \`${k}\``);
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   if (errors.length) process.exit(1);

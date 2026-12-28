@@ -8,6 +8,7 @@ import { CartPage } from './pages/CartPage.tsx';
 import { GuidePage } from './pages/GuidePage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { MyPage } from './pages/MyPage.tsx';
+import { SellPage } from './pages/SellPage.tsx';
 import { ShopPage } from './pages/ShopPage.tsx';
 import { ArticlePage, WeeklyPage } from './pages/WeeklyPage.tsx';
 
@@ -46,6 +47,7 @@ export function App() {
           <Route path="weekly" element={<WeeklyPage />} />
           <Route path="weekly/:id" element={<ArticlePage />} />
           <Route path="guide/:tab?" element={<GuidePage />} />
+          <Route path="sell" element={<SellPage />} />
           <Route path="cart" element={<CartPage />} />
           <Route path="my/:tab?" element={<MyPage />} />
           <Route path="admin/:tab?" element={<AdminPage />} />

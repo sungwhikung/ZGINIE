@@ -26,7 +26,7 @@ export interface Book {
   photoSlots?: PhotoSlot[];
   /** 이전 버전 GINIE가 저장하던 사진 형식 */
   photos?: Partial<Record<PhotoSlot, string>>;
-  /** 이 책을 잡고 있는 주문. 서버만 쓴다. */
+  /** 이 책을 잡고 있는 주문. 서버만 쓴다. 공개 목록에서는 'held'로 가린다. */
   orderId?: string;
 }
 
@@ -109,6 +109,52 @@ export interface Order {
   noShow?: boolean;
   /** 이전 버전 GINIE의 주문 */
   legacy?: boolean;
+}
+
+/** 누구나 보는 데이터 묶음. /api/catalog 가 돌려준다. */
+export interface Catalog {
+  books: Book[];
+  banners: Banner[];
+  articles: Article[];
+  business: Partial<BusinessInfo>;
+}
+
+/** ISBN으로 찾아 채우는 책 정보 */
+export type BookFacts = Required<Pick<Book, 'isbn' | 'title' | 'author' | 'originalPrice' | 'year' | 'description'>>;
+
+/** 학생이 적어 둔 찾는 책 */
+export interface Wish {
+  q: string;
+  at: number;
+}
+
+export type OfferStatus =
+  | 'waiting' // 동아리 검토 전
+  | 'accepted' // 가져와 달라고 답한 상태
+  | 'received' // 책을 받은 상태
+  | 'listed' // 책방에 올린 상태
+  | 'declined'
+  | 'cancelled';
+
+/** 학생이 책을 팔거나 기부하겠다고 보낸 신청 */
+export interface Offer {
+  id: string;
+  userEmail: string;
+  studentId: string;
+  userName: string;
+  kind: '판매' | '기부';
+  title: string;
+  author: string;
+  subject: string;
+  condition: string;
+  /** 학생이 받고 싶은 금액. 기부면 0 */
+  price: number;
+  /** 동아리가 주기로 한 금액 */
+  agreedPrice?: number;
+  status: OfferStatus;
+  reply: string;
+  createdAtMs: number;
+  updatedAtMs: number;
 }
 
 export interface ShopSettings {

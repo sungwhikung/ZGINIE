@@ -1,9 +1,10 @@
 import { useSearchParams } from 'react-router';
-import { GRADES, SUBJECTS } from '../../shared/policy.ts';
+import { GRADES, SUBJECTS, matchesBook } from '../../shared/policy.ts';
 import type { Book } from '../../shared/types.ts';
 import { BookCard, BookGridSkeleton } from '../components/Book.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Empty, PageHead } from '../components/Layout.tsx';
+import { WishButton } from '../components/Wish.tsx';
 import { useStore } from '../lib/store.tsx';
 
 const SORTS: Record<string, [label: string, compare: (a: Book, b: Book) => number]> = {
@@ -32,12 +33,12 @@ export function ShopPage() {
       { replace: true },
     );
 
-  const needle = q.trim().toLowerCase();
+  const needle = q.trim();
   const list = (books ?? [])
     .filter((b) => all || b.status === '판매중')
     .filter((b) => !subject || b.subject === subject)
     .filter((b) => !grade || b.grade === grade)
-    .filter((b) => !needle || `${b.title} ${b.author} ${b.subject} ${b.isbn ?? ''}`.toLowerCase().includes(needle))
+    .filter((b) => !needle || matchesBook(b, needle))
     .sort((SORTS[sort] ?? SORTS.new!)[1]);
 
   return (
@@ -91,6 +92,7 @@ export function ShopPage() {
         </>
       ) : (
         <Empty title={needle ? `‘${q}’ 검색 결과가 없습니다` : '조건에 맞는 책이 없습니다'}>
+          {needle && <WishButton q={needle} />}
           <button className="btn btn-line" onClick={() => setParams({}, { replace: true })}>
             조건 지우기
           </button>

@@ -43,6 +43,13 @@ export class RequestError extends Error {
   }
 }
 
+/** 공개 목록이 바뀌었을 만한 요청이 끝나면 알린다. */
+export const changes = new EventTarget();
+const CHANGES_CATALOG = /^(?:orders|articles|catalog)\b/;
+
+/** 관리자가 Firestore에 직접 저장한 문서를 공개 목록에 반영한다. */
+export const publish = (...paths: string[]) => post('catalog/refresh', { paths });
+
 /** 로그인 정보를 붙여 우리 서버를 부른다. */
 export async function post<T = { ok: true }>(path: string, body: Record<string, unknown> = {}): Promise<T> {
   const token = await getBackend().auth.currentUser?.getIdToken();
@@ -57,6 +64,8 @@ export async function post<T = { ok: true }>(path: string, body: Record<string, 
     throw new RequestError('network', '인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
   const data = (await res.json().catch(() => null)) as (T & { error?: { code: string; message: string } }) | null;
+  // 이미 팔린 책을 주문하려다 실패했을 때도 목록이 낡은 것이므로 다시 읽는다.
+  if (CHANGES_CATALOG.test(path)) changes.dispatchEvent(new Event('catalog'));
   if (!res.ok || !data)
     throw new RequestError(data?.error?.code ?? 'server_error', data?.error?.message ?? '서버에서 문제가 생겼습니다.');
   return data;

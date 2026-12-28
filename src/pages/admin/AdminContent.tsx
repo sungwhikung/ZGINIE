@@ -1,9 +1,9 @@
-import { deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { todayKst } from '../../../shared/policy.ts';
 import type { Article, Banner } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
-import { errorMessage, getBackend } from '../../lib/firebase.ts';
+import { errorMessage, getBackend, publish } from '../../lib/firebase.ts';
 import { PHOTO_SIZE, shrinkImage } from '../../lib/image.ts';
 import { useStore } from '../../lib/store.tsx';
 import { useUi } from '../../lib/ui.tsx';
@@ -33,6 +33,17 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
     setFormKey((k) => k + 1);
   }
 
+  /** 공개 목록에는 사진이 주소로만 있어, 고칠 때는 원본을 읽어 온다. */
+  async function edit(row: T) {
+    try {
+      const raw = await getDoc(doc(getBackend().db, `${props.path}/${row.id}`));
+      open({ ...(raw.data() as T), id: row.id });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -49,6 +60,7 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
         },
         { merge: true },
       );
+      await publish(`${props.path}/${id}`);
       toast('저장했습니다.');
       open(null);
     } catch (err) {
@@ -63,6 +75,7 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
       return;
     try {
       await deleteDoc(doc(getBackend().db, `${props.path}/${row.id}`));
+      await publish(`${props.path}/${row.id}`);
       if (editing?.id === row.id) open(null);
       toast('삭제했습니다.');
     } catch (err) {
@@ -113,10 +126,7 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
             </div>
             <button
               className="btn btn-line btn-small"
-              onClick={() => {
-                open(row);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
+              onClick={() => void edit(row)}
             >
               고치기
             </button>

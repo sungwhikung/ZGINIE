@@ -1,5 +1,6 @@
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { STATUS_LABEL, depositDeadline, koreanDate, todayKst, won } from '../../../shared/policy.ts';
 import type { Order, Restriction } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
@@ -49,6 +50,9 @@ export function AdminOrders() {
             </button>
           ))}
         </div>
+        <Link className="btn btn-line btn-small" to="/admin/pickup">
+          수령 명단 인쇄
+        </Link>
         <label className="search">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 학번, 주문번호, 책" aria-label="주문 검색" />
         </label>

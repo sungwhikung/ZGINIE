@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { isValidYmd } from '../../../shared/policy.ts';
 import type { BusinessInfo } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
-import { errorMessage, getBackend } from '../../lib/firebase.ts';
+import { errorMessage, getBackend, post, publish } from '../../lib/firebase.ts';
 import { useStore } from '../../lib/store.tsx';
 import { useUi } from '../../lib/ui.tsx';
 
@@ -62,7 +62,17 @@ export function AdminSettings() {
   async function save(path: string, data: Record<string, unknown>) {
     try {
       await setDoc(doc(getBackend().db, path), data, { merge: true });
+      if (path === 'settings/business') await publish(path);
       toast('저장했습니다.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
+  }
+
+  async function testNotify() {
+    try {
+      await post('notify/test');
+      toast('디스코드로 시험 알림을 보냈습니다.');
     } catch (err) {
       toast(errorMessage(err), 'error');
     }
@@ -94,42 +104,51 @@ export function AdminSettings() {
 
   return (
     <div className="two-col even">
-      <form key={JSON.stringify(settings)} className="panel form" onSubmit={saveShop}>
-        <h2>입금과 수령</h2>
-        <label className="check">
-          <input type="checkbox" name="transferEnabled" defaultChecked={settings.transferEnabled} /> 주문 받기
-        </label>
-        <p className="hint">방학처럼 잠시 쉴 때 끄세요. 계좌번호가 비어 있어도 주문을 받지 않습니다.</p>
-        <div className="form-row">
-          <label>
-            은행
-            <input name="bankName" maxLength={20} defaultValue={settings.bankName} />
+      <div className="stack">
+        <form key={JSON.stringify(settings)} className="panel form" onSubmit={saveShop}>
+          <h2>입금과 수령</h2>
+          <label className="check">
+            <input type="checkbox" name="transferEnabled" defaultChecked={settings.transferEnabled} /> 주문 받기
           </label>
+          <p className="hint">방학처럼 잠시 쉴 때 끄세요. 계좌번호가 비어 있어도 주문을 받지 않습니다.</p>
+          <div className="form-row">
+            <label>
+              은행
+              <input name="bankName" maxLength={20} defaultValue={settings.bankName} />
+            </label>
+            <label>
+              예금주
+              <input name="accountHolder" maxLength={30} defaultValue={settings.accountHolder} />
+            </label>
+          </div>
           <label>
-            예금주
-            <input name="accountHolder" maxLength={30} defaultValue={settings.accountHolder} />
+            계좌번호
+            <input name="accountNumber" maxLength={40} defaultValue={settings.accountNumber} />
           </label>
-        </div>
-        <label>
-          계좌번호
-          <input name="accountNumber" maxLength={40} defaultValue={settings.accountNumber} />
-        </label>
-        <div className="form-row">
+          <div className="form-row">
+            <label>
+              수령 장소
+              <input name="pickupPlace" required maxLength={40} defaultValue={settings.pickupPlace} />
+            </label>
+            <label>
+              수령 시간
+              <input name="pickupTime" required maxLength={40} defaultValue={settings.pickupTime} />
+            </label>
+          </div>
           <label>
-            수령 장소
-            <input name="pickupPlace" required maxLength={40} defaultValue={settings.pickupPlace} />
+            쉬는 날 (방학, 시험, 공휴일)
+            <textarea name="closedDates" rows={4} placeholder={'2027-03-01\n2027-05-05'} defaultValue={settings.closedDates.join('\n')} />
           </label>
-          <label>
-            수령 시간
-            <input name="pickupTime" required maxLength={40} defaultValue={settings.pickupTime} />
-          </label>
-        </div>
-        <label>
-          쉬는 날 (방학, 시험, 공휴일)
-          <textarea name="closedDates" rows={4} placeholder={'2027-03-01\n2027-05-05'} defaultValue={settings.closedDates.join('\n')} />
-        </label>
-        <button className="btn btn-primary">저장</button>
-      </form>
+          <button className="btn btn-primary">저장</button>
+        </form>
+        <section className="panel form">
+          <h2>디스코드 알림</h2>
+          <p className="hint">새 예약, 입금, 환불 요청, 문의, 책 신청이 들어오면 동아리 채널로 알려 줍니다. 매일 아침 8시에는 오늘 할 일을 보냅니다.</p>
+          <button type="button" className="btn btn-line" onClick={() => void testNotify()}>
+            시험 알림 보내기
+          </button>
+        </section>
+      </div>
 
       <form key={JSON.stringify(business)} className="panel form" onSubmit={saveBusiness}>
         <h2>판매자 정보</h2>

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { SUBJECTS } from '../../shared/policy.ts';
+import { SUBJECTS, matchesBook } from '../../shared/policy.ts';
 import type { Banner, Book } from '../../shared/types.ts';
 import { BookCard, BookGridSkeleton, Cover } from '../components/Book.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -11,16 +11,31 @@ import { useStore } from '../lib/store.tsx';
 const VIEW_PATHS: Record<string, string> = { shop: '/books', magazine: '/weekly', guide: '/guide', mypage: '/my' };
 
 export function HomePage() {
-  const { books, banners, articles, settings } = useStore();
+  const { books, banners, articles, settings, wishes } = useStore();
   const onSale = books?.filter((b) => b.status === '판매중') ?? [];
   // 바로 위 '새로 들어온 책'에 이미 보이는 책은 다시 보여 주지 않는다.
   const popular = onSale.slice(8).filter((b) => b.popular).slice(0, 4);
+  const found = onSale.filter((b) => wishes.some((w) => matchesBook(b, w.q))).slice(0, 4);
   const [lead, ...rest] = articles ?? [];
 
   return (
     <>
       <Hero books={onSale} />
       {banners.length > 0 && <Banners banners={banners} />}
+
+      {found.length > 0 && (
+        <section className="wrap section">
+          <div className="section-head">
+            <h2>찾던 책이 들어왔습니다</h2>
+            <Link to="/my/wishes">찾는 책 고치기</Link>
+          </div>
+          <div className="book-grid">
+            {found.map((b) => (
+              <BookCard key={b.id} book={b} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="wrap section">
         <div className="section-head">
@@ -104,6 +119,16 @@ export function HomePage() {
             <p>정한 날 {settings.pickupTime}에 학번과 이름을 말해 주세요.</p>
           </li>
         </ol>
+      </section>
+
+      <section className="wrap section">
+        <Link to="/sell" className="sell-cta">
+          <div>
+            <h2>다 본 책이 있나요?</h2>
+            <p>사진을 찍어 보내 주세요. 동아리가 사거나 기부받아 다음 사람에게 전합니다.</p>
+          </div>
+          <span className="btn btn-primary">책 팔기·기부</span>
+        </Link>
       </section>
     </>
   );

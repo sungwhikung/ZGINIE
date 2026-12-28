@@ -1,16 +1,23 @@
 import { deleteField, doc, getDoc, writeBatch } from 'firebase/firestore';
-import { useEffect, useState, type FormEvent } from 'react';
-import { GRADES, SUBJECTS, won } from '../../../shared/policy.ts';
-import type { Book, BookStatus, PhotoSlot } from '../../../shared/types.ts';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { GRADES, SUBJECTS, matchesBook, won } from '../../../shared/policy.ts';
+import type { Book, BookFacts, BookStatus, Offer, PhotoSlot } from '../../../shared/types.ts';
 import { Cover, coverImage } from '../../components/Book.tsx';
 import { Empty } from '../../components/Layout.tsx';
-import { errorMessage, getBackend } from '../../lib/firebase.ts';
+import { canScan, scanIsbn } from '../../lib/barcode.ts';
+import { errorMessage, getBackend, post, publish } from '../../lib/firebase.ts';
 import { PHOTO_SIZE, THUMB_SIZE, shrinkImage } from '../../lib/image.ts';
 import { useStore } from '../../lib/store.tsx';
 import { useUi } from '../../lib/ui.tsx';
 import { SLOTS } from '../BookPage.tsx';
 
 const STATUSES: BookStatus[] = ['판매중', '예약중', '판매 완료'];
+interface FromOffer {
+  offer: Offer;
+  photos: string[];
+}
+
 const held = (b: Book | null) => !!b?.orderId && b.status !== '판매중';
 
 export function AdminBooks() {
@@ -19,13 +26,30 @@ export function AdminBooks() {
   const [editing, setEditing] = useState<Book | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [q, setQ] = useState('');
+  // ‘신청’ 탭에서 넘어왔으면 학생이 적은 내용으로 채워 둔다.
+  const from = useLocation().state as FromOffer | null;
+  const navigate = useNavigate();
+  const [last, setLast] = useState<Pick<Book, 'subject' | 'grade'>>();
 
-  const needle = q.trim().toLowerCase();
-  const list = (books ?? []).filter((b) => !needle || `${b.title} ${b.author}`.toLowerCase().includes(needle));
+  const needle = q.trim();
+  const list = (books ?? []).filter((b) => !needle || matchesBook(b, needle));
 
-  function finish() {
+  function finish(saved?: Pick<Book, 'subject' | 'grade'>) {
+    if (from) navigate('/admin/books', { replace: true, state: null });
+    if (saved) setLast(saved);
     setEditing(null);
     setFormKey((k) => k + 1);
+  }
+
+  /** 공개 목록에는 사진이 주소로만 있어, 고칠 때는 원본을 읽어 온다. */
+  async function edit(book: Book) {
+    try {
+      const raw = await getDoc(doc(getBackend().db, `books/${book.id}`));
+      setEditing({ ...(raw.data() as Book), id: book.id });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
   }
 
   async function remove(book: Book) {
@@ -37,6 +61,7 @@ export function AdminBooks() {
     for (const [slot] of SLOTS) batch.delete(doc(db, `bookPhotos/${book.id}_${slot}`));
     try {
       await batch.commit();
+      await publish(`books/${book.id}`);
       if (editing?.id === book.id) finish();
       toast('삭제했습니다.');
     } catch (err) {
@@ -46,7 +71,13 @@ export function AdminBooks() {
 
   return (
     <div className="two-col">
-      <BookForm key={`${editing?.id ?? 'new'}-${formKey}`} editing={editing} onDone={finish} />
+      <BookForm
+        key={`${editing?.id ?? from?.offer.id ?? 'new'}-${formKey}`}
+        editing={editing}
+        from={editing ? null : from}
+        last={last}
+        onDone={finish}
+      />
       <div>
         <label className="search">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="책 제목, 저자" aria-label="책 검색" />
@@ -66,10 +97,7 @@ export function AdminBooks() {
               </div>
               <button
                 className="btn btn-line btn-small"
-                onClick={() => {
-                  setEditing(b);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => void edit(b)}
               >
                 고치기
               </button>
@@ -84,9 +112,18 @@ export function AdminBooks() {
   );
 }
 
-function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => void }) {
+function BookForm({ editing, from, last, onDone }: {
+  editing: Book | null;
+  from: FromOffer | null;
+  last?: Pick<Book, 'subject' | 'grade'>;
+  onDone: (saved?: Pick<Book, 'subject' | 'grade'>) => void;
+}) {
+  const { books } = useStore();
   const { toast } = useUi();
-  const [drafts, setDrafts] = useState<Partial<Record<PhotoSlot, string>>>({});
+  const form = useRef<HTMLFormElement>(null);
+  const [drafts, setDrafts] = useState<Partial<Record<PhotoSlot, string>>>(() =>
+    from ? { ...(from.photos[0] && { cover: from.photos[0] }), ...(from.photos[1] && { inside: from.photos[1] }) } : {},
+  );
   const [saved, setSaved] = useState<Partial<Record<PhotoSlot, string>>>({});
   const [busy, setBusy] = useState(false);
   const locked = held(editing);
@@ -113,6 +150,44 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
     } catch (err) {
       toast((err as Error).message, 'error');
     }
+  }
+
+  function fill(facts: Partial<Omit<BookFacts, 'originalPrice'>> & { originalPrice?: number; [key: string]: unknown }) {
+    for (const [name, value] of Object.entries(facts)) {
+      const input = form.current?.elements.namedItem(name);
+      if (value && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement || input instanceof HTMLSelectElement))
+        input.value = String(value);
+    }
+  }
+
+  /** 전에 올린 같은 책이 있으면 그 내용을, 없으면 책 검색 결과를 채운다. */
+  async function lookup(value: string) {
+    const isbn = value.replace(/[\s-]/g, '');
+    if (!isbn) return toast('ISBN을 먼저 적어 주세요.', 'error');
+    const same = books?.find((b) => b.id !== editing?.id && b.isbn?.replace(/[\s-]/g, '') === isbn);
+    if (same) {
+      const { title, author, subject, originalPrice, year, pages, description, toc } = same;
+      fill({ isbn, title, author, subject, originalPrice, year, pages, description, toc: toc?.join('\n') });
+      return toast('전에 올린 같은 책의 정보로 채웠습니다.');
+    }
+    setBusy(true);
+    try {
+      const { book } = await post<{ book: BookFacts }>('isbn', { isbn });
+      fill(book);
+      toast('책 정보를 채웠습니다. 맞는지 확인해 주세요.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function scan(file: File | undefined) {
+    if (!file) return;
+    const isbn = await scanIsbn(file).catch(() => '');
+    if (!isbn) return toast('바코드를 읽지 못했습니다. 바코드만 크게 나오게 다시 찍어 주세요.', 'error');
+    fill({ isbn });
+    await lookup(isbn);
   }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -165,18 +240,20 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
         { merge: true },
       );
       await batch.commit();
+      await publish(`books/${id}`);
+      if (from) await post(`offers/${from.offer.id}/action`, { action: 'listed' });
       toast(editing ? '고쳤습니다.' : '책을 올렸습니다.');
-      onDone();
+      onDone({ subject: get('subject'), grade: get('grade') });
     } catch (err) {
       toast(errorMessage(err), 'error');
       setBusy(false);
     }
   }
 
-  const v = editing;
+  const v: Partial<Book> | null = editing ?? (from && offerBook(from.offer)) ?? null;
   return (
-    <form className="panel form" onSubmit={submit}>
-      <h2>{v ? '책 고치기' : '새 책 올리기'}</h2>
+    <form ref={form} className="panel form" onSubmit={submit}>
+      <h2>{editing ? '책 고치기' : '새 책 올리기'}</h2>
       <div className="photo-slots">
         {SLOTS.map(([slot, label]) => {
           const image = drafts[slot] || saved[slot];
@@ -189,6 +266,26 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
           );
         })}
       </div>
+      <div className="isbn-row">
+        <label>
+          ISBN
+          <input name="isbn" maxLength={20} inputMode="numeric" defaultValue={v?.isbn} placeholder="뒤표지 바코드의 숫자" />
+        </label>
+        <button
+          type="button"
+          className="btn btn-line"
+          disabled={busy}
+          onClick={() => void lookup((form.current!.elements.namedItem('isbn') as HTMLInputElement).value)}
+        >
+          정보 채우기
+        </button>
+        {canScan && (
+          <label className="btn btn-line">
+            바코드 찍기
+            <input type="file" accept="image/*" capture="environment" onChange={(e) => void scan(e.target.files?.[0])} />
+          </label>
+        )}
+      </div>
       <label>
         제목
         <input name="title" required maxLength={120} defaultValue={v?.title} />
@@ -200,7 +297,7 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
       <div className="form-row">
         <label>
           과목
-          <select name="subject" defaultValue={v?.subject}>
+          <select name="subject" defaultValue={v?.subject ?? last?.subject}>
             {SUBJECTS.map((s) => (
               <option key={s}>{s}</option>
             ))}
@@ -208,7 +305,7 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
         </label>
         <label>
           등급
-          <select name="grade" defaultValue={v?.grade}>
+          <select name="grade" defaultValue={v?.grade ?? last?.grade}>
             {GRADES.map((g) => (
               <option key={g}>{g}</option>
             ))}
@@ -247,7 +344,7 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
         목차 (한 줄에 하나씩)
         <textarea name="toc" rows={3} maxLength={5000} defaultValue={v?.toc?.join('\n')} />
       </label>
-      <div className="form-row three">
+      <div className="form-row">
         <label>
           발행연도
           <input name="year" maxLength={10} defaultValue={v?.year} />
@@ -255,10 +352,6 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
         <label>
           쪽수
           <input name="pages" maxLength={10} defaultValue={v?.pages} />
-        </label>
-        <label>
-          ISBN
-          <input name="isbn" maxLength={20} inputMode="numeric" defaultValue={v?.isbn} />
         </label>
       </div>
       <label>
@@ -275,14 +368,19 @@ function BookForm({ editing, onDone }: { editing: Book | null; onDone: () => voi
       </label>
       <div className="modal-actions">
         {v && (
-          <button type="button" className="btn btn-line" onClick={onDone}>
+          <button type="button" className="btn btn-line" onClick={() => onDone()}>
             그만두기
           </button>
         )}
         <button className="btn btn-primary" disabled={busy}>
-          {busy ? '저장하는 중' : v ? '저장' : '올리기'}
+          {busy ? '저장하는 중' : editing ? '저장' : '올리기'}
         </button>
       </div>
     </form>
   );
+}
+
+/** 학생이 신청한 내용을 책 정보로 옮긴다. 판매가는 관리자가 정한다. */
+function offerBook(o: Offer): Partial<Book> {
+  return { title: o.title, author: o.author, subject: o.subject, inspectionNote: o.condition.slice(0, 300) };
 }

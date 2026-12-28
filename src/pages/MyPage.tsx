@@ -1,12 +1,11 @@
-import { doc, setDoc } from 'firebase/firestore';
 import { useState, type FormEvent } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { STATUS_LABEL, canSelfRefund, depositDeadline, koreanDate, todayKst, won } from '../../shared/policy.ts';
-import type { Inquiry, Order } from '../../shared/types.ts';
+import { STATUS_LABEL, canSelfRefund, depositDeadline, koreanDate, matchesBook, todayKst, won } from '../../shared/policy.ts';
+import type { Order } from '../../shared/types.ts';
 import { BankBox } from '../components/BankBox.tsx';
-import { Cover } from '../components/Book.tsx';
+import { BookCard, Cover } from '../components/Book.tsx';
 import { Empty, LoginGate, PageHead } from '../components/Layout.tsx';
-import { errorMessage, getBackend, post } from '../lib/firebase.ts';
+import { errorMessage, post } from '../lib/firebase.ts';
 import { useStore } from '../lib/store.tsx';
 import { Modal, useUi } from '../lib/ui.tsx';
 
@@ -21,9 +20,10 @@ export function MyPage() {
             주문 내역
           </NavLink>
           <NavLink to="/my/inquiries">1:1 문의</NavLink>
+          <NavLink to="/my/wishes">찾는 책</NavLink>
           <NavLink to="/my/profile">회원 정보</NavLink>
         </nav>
-        {tab === 'inquiries' ? <Inquiries /> : tab === 'profile' ? <Profile /> : <Orders />}
+        {tab === 'inquiries' ? <Inquiries /> : tab === 'wishes' ? <Wishes /> : tab === 'profile' ? <Profile /> : <Orders />}
       </LoginGate>
     </div>
   );
@@ -182,7 +182,7 @@ function OrderCard({ order: o }: { order: Order }) {
 }
 
 function Inquiries() {
-  const { inquiries, profile, user } = useStore();
+  const { inquiries, user } = useStore();
   const { toast } = useUi();
   const [busy, setBusy] = useState(false);
   const email = user?.email?.toLowerCase() ?? '';
@@ -192,23 +192,9 @@ function Inquiries() {
     e.preventDefault();
     const form = e.currentTarget;
     const f = new FormData(form);
-    const now = Date.now();
-    const id = `inq-${now}-${crypto.randomUUID().slice(0, 8)}`;
-    const inquiry: Inquiry = {
-      id,
-      userEmail: email,
-      userName: `${profile!.gradeClass} ${profile!.displayName}`.trim().slice(0, 40),
-      category: String(f.get('category')),
-      title: String(f.get('title')).trim(),
-      content: String(f.get('content')).trim(),
-      status: '답변 대기',
-      reply: '',
-      createdAt: todayKst(now).replaceAll('-', '.'),
-      createdAtMs: now,
-    };
     setBusy(true);
     try {
-      await setDoc(doc(getBackend().db, `inquiries/${id}`), { ...inquiry });
+      await post('inquiries', { category: f.get('category'), title: f.get('title'), content: f.get('content') });
       form.reset();
       toast('문의를 보냈습니다.');
     } catch (err) {
@@ -260,6 +246,69 @@ function Inquiries() {
           </article>
         ))}
       </div>
+    </div>
+  );
+}
+
+function Wishes() {
+  const { wishes, saveWish, books } = useStore();
+  const { toast } = useUi();
+  const [busy, setBusy] = useState(false);
+  const found = (books ?? []).filter((b) => b.status === '판매중' && wishes.some((w) => matchesBook(b, w.q)));
+
+  async function change(q: string, remove: boolean): Promise<boolean> {
+    setBusy(true);
+    try {
+      await saveWish(q, remove);
+      return true;
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="wishes">
+      <form
+        className="wish-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          void change(String(new FormData(form).get('q')).trim(), false).then((ok) => ok && form.reset());
+        }}
+      >
+        <input name="q" required maxLength={60} placeholder="수학의 정석" aria-label="찾는 책 제목이나 저자" />
+        <button className="btn btn-primary" disabled={busy}>
+          적어 두기
+        </button>
+      </form>
+      <p className="hint">제목이나 저자를 적어 두면, 맞는 책이 판매 중일 때 여기와 홈에 표시됩니다.</p>
+      {wishes.length > 0 && (
+        <ul className="wanted">
+          {wishes.map((w) => (
+            <li key={w.q}>
+              {w.q}
+              <button className="text-btn" disabled={busy} onClick={() => void change(w.q, true)} aria-label={`${w.q} 지우기`}>
+                지우기
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {found.length > 0 ? (
+        <section className="section">
+          <h2>지금 살 수 있습니다</h2>
+          <div className="book-grid">
+            {found.map((b) => (
+              <BookCard key={b.id} book={b} />
+            ))}
+          </div>
+        </section>
+      ) : (
+        wishes.length > 0 && <Empty title="아직 들어온 책이 없습니다" />
+      )}
     </div>
   );
 }

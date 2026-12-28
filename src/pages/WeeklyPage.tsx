@@ -51,7 +51,7 @@ export function WeeklyPage() {
 
 export function ArticlePage() {
   const { id = '' } = useParams();
-  const { articles, books, profile, requireLogin } = useStore();
+  const { articles, books, profile, checkingAccount, requireLogin } = useStore();
   const { toast } = useUi();
   const [busy, setBusy] = useState(false);
   const article = articles?.find((a) => a.id === id);
@@ -99,7 +99,7 @@ export function ArticlePage() {
       {article.image && <img className="article-photo" src={article.image} alt="" />}
       {article.quote && <blockquote>{article.quote}</blockquote>}
       <div className="article-body">{article.body}</div>
-      <button className="btn btn-line like" aria-pressed={liked} disabled={busy} onClick={() => void like()}>
+      <button className="btn btn-line like" aria-pressed={liked} disabled={busy || checkingAccount} onClick={() => void like()}>
         <Icon name="heart" filled={liked} />
         공감 {article.likes ?? 0}
       </button>

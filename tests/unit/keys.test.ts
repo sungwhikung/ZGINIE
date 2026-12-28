@@ -16,12 +16,12 @@ const serviceAccount = {
   private_key: account.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
   project_id: 'ginie-test',
 };
-const env: Env = {
+const env = {
   SCHOOL_DOMAIN: 'pess.cnehs.kr',
   FIREBASE_WEB_CONFIG: JSON.stringify({ projectId: 'ginie-test' }),
   FIREBASE_SERVICE_ACCOUNT: JSON.stringify(serviceAccount),
   ADMIN_EMAILS: 'boss@pess.cnehs.kr',
-};
+} as Env;
 const part = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 function idToken(claims: Record<string, unknown> = {}, key = google.privateKey, header: object = { alg: 'RS256', kid: 'k1' }) {
@@ -122,11 +122,18 @@ describe('비밀키 확인', () => {
     expect([r.missing, r.errors]).toEqual([[], []]);
     expect(Object.keys(r.secrets)).not.toContain('CLOUDFLARE_API_TOKEN');
   });
+  it('선택 비밀키는 없어도 되고, 있으면 Worker에 넘긴다', () => {
+    const r = check({ DISCORD_WEBHOOK_URL: 'https://discord.com/api/webhooks/123/ab-C_d', KAKAO_REST_KEY: '0a'.repeat(16) });
+    expect(r.errors).toEqual([]);
+    expect(Object.keys(r.secrets)).toEqual(expect.arrayContaining(['DISCORD_WEBHOOK_URL', 'KAKAO_REST_KEY']));
+  });
   it('빠진 것과 잘못된 것을 구분한다', () => {
     expect(check({ ADMIN_EMAILS: '' }).missing).toEqual(['ADMIN_EMAILS']);
     for (const bad of [
       { FIREBASE_WEB_CONFIG: '{apiKey:1}' },
       { ADMIN_EMAILS: 'a@gmail.com' },
+      { DISCORD_WEBHOOK_URL: 'https://evil.test/api/webhooks/1/x' },
+      { KAKAO_REST_KEY: 'KakaoAK abc' },
     ])
       expect(check(bad as unknown as Record<string, string>).errors.length).toBeGreaterThan(0);
   });

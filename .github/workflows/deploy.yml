@@ -54,6 +54,8 @@ jobs:
           FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
       - if: steps.secrets.outputs.ready == 'true'
         run: npm ci && npm run build
       - name: 올리기

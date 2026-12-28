@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import type { PhotoSlot } from '../../shared/types.ts';
 import { BookCard, Cover, GradeRibbon, Price, coverImage } from '../components/Book.tsx';
 import { Empty, PageHead } from '../components/Layout.tsx';
+import { WishButton } from '../components/Wish.tsx';
 import { getBackend } from '../lib/firebase.ts';
 import { useStore } from '../lib/store.tsx';
 import { Modal, useUi } from '../lib/ui.tsx';
@@ -16,7 +17,7 @@ export const SLOTS: [PhotoSlot, string][] = [
 
 export function BookPage() {
   const { id = '' } = useParams();
-  const { books, profile, settings, toggleCart, requireLogin, saveProfile } = useStore();
+  const { books, profile, settings, checkingAccount, toggleCart, requireLogin, saveProfile } = useStore();
   const { toast } = useUi();
   const navigate = useNavigate();
   const [photos, setPhotos] = useState<Partial<Record<PhotoSlot, string>>>({});
@@ -125,17 +126,20 @@ export function BookPage() {
           <div className="buy">
             {onSale ? (
               <>
-                <button className="btn btn-line" onClick={() => void toggleCart(book.id)}>
+                <button className="btn btn-line" disabled={checkingAccount} onClick={() => void toggleCart(book.id)}>
                   {inCart ? '장바구니에서 빼기' : '장바구니 담기'}
                 </button>
-                <button className="btn btn-primary" onClick={() => void buyNow()}>
+                <button className="btn btn-primary" disabled={checkingAccount} onClick={() => void buyNow()}>
                   바로 구매
                 </button>
               </>
             ) : (
-              <button className="btn btn-primary btn-wide" disabled>
-                {book.status}
-              </button>
+              <>
+                <button className="btn btn-primary" disabled>
+                  {book.status}
+                </button>
+                <WishButton q={book.title} className="btn btn-line" />
+              </>
             )}
           </div>
           <p className="hint">

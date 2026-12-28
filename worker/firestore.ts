@@ -141,6 +141,18 @@ export class Firestore {
     return (await this.getAll([path], transaction))[0] ?? null;
   }
 
+  /** 컬렉션 전체를 나눠서 읽는다. */
+  async *list(collection: string, pageSize: number): AsyncGenerator<Snapshot> {
+    let pageToken = '';
+    do {
+      const page = (await this.call(
+        `${this.root}/${collection}?pageSize=${pageSize}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+      )) as { documents?: { name: string; fields?: Record<string, Value> }[]; nextPageToken?: string };
+      for (const d of page.documents ?? []) yield { id: d.name.slice(d.name.lastIndexOf('/') + 1), data: decodeFields(d.fields) };
+      pageToken = page.nextPageToken ?? '';
+    } while (pageToken);
+  }
+
   async query(
     collection: string,
     where: [field: string, op: 'EQUAL' | 'IN', value: unknown][],
@@ -238,6 +250,9 @@ export class Tx {
   }
   create(path: string, data: Doc): void {
     this.writes.push({ op: 'create', path, data });
+  }
+  delete(path: string): void {
+    this.writes.push({ op: 'delete', path });
   }
   merge(path: string, data: Doc, mustExist = false): void {
     this.writes.push({ op: 'merge', path, data, mustExist });

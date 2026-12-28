@@ -13,9 +13,9 @@ export function json(data: unknown, status = 200): Response {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-export async function readJson(req: Request): Promise<Record<string, unknown>> {
+export async function readJson(req: Request, max = 20_000): Promise<Record<string, unknown>> {
   const text = await req.text();
-  if (text.length > 20_000) throw new ApiError(413, 'too_large', '요청이 너무 큽니다.');
+  if (text.length > max) throw new ApiError(413, 'too_large', '요청이 너무 큽니다.');
   if (!text) return {};
   try {
     const body: unknown = JSON.parse(text);

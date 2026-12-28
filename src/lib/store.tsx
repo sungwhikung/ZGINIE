@@ -18,20 +18,22 @@ import {
   type Query,
 } from 'firebase/firestore';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEFAULT_SETTINGS, normalizeOrder } from '../../shared/policy.ts';
+import { DEFAULT_SETTINGS, LEGACY_STATUS, OPEN_STATUSES, normalizeOrder } from '../../shared/policy.ts';
 import type {
   Article,
   Banner,
   Book,
   BusinessInfo,
+  Catalog,
   Inquiry,
   Order,
   PublicConfig,
   Restriction,
   ShopSettings,
   UserProfile,
+  Wish,
 } from '../../shared/types.ts';
-import { connect, errorMessage, getBackend, post } from './firebase.ts';
+import { changes, connect, errorMessage, getBackend, post } from './firebase.ts';
 import { useUi } from './ui.tsx';
 
 type Status = 'loading' | 'ready' | 'unconfigured' | 'offline';
@@ -47,6 +49,8 @@ interface Store {
   /** 약관에 동의하고 정보를 입력한 회원만 값이 있다. */
   profile: UserProfile | null;
   needsOnboarding: boolean;
+  /** 로그인 여부와 회원 정보를 확인하는 중 */
+  checkingAccount: boolean;
   /** 첫 데이터가 도착하기 전에는 null */
   books: Book[] | null;
   banners: Banner[];
@@ -56,6 +60,8 @@ interface Store {
   orders: Order[] | null;
   inquiries: Inquiry[] | null;
   restriction: Restriction | null;
+  wishes: Wish[];
+  saveWish: (q: string, remove?: boolean) => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
   saveProfile: (patch: Partial<UserProfile>) => Promise<void>;
@@ -77,6 +83,9 @@ const EMPTY_BUSINESS: BusinessInfo = {
   privacyOfficer: '',
 };
 
+/** 화면을 보고 있는 동안 목록을 다시 확인하는 간격. 바뀌지 않았으면 서버가 내용을 보내지 않는다. */
+const CATALOG_POLL_MS = 120_000;
+
 const byNewest = <T extends { createdAt?: number }>(a: T, b: T) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0);
 
 function listen<T>(q: Query<DocumentData>, set: (rows: T[]) => void): () => void {
@@ -96,6 +105,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [admin, setAdmin] = useState(false);
+  const [wishes, setWishes] = useState<Wish[]>([]);
   const [adminCheck, setAdminCheck] = useState<Store['adminCheck']>('checking');
   const [rawProfile, setRawProfile] = useState<Partial<UserProfile> | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -116,18 +126,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       (backend) => {
         if (cancelled) return;
         if (!backend) return setStatus('unconfigured');
-        const { auth, db, config: cfg } = backend;
+        const { auth, config: cfg } = backend;
         setConfig(cfg);
         setStatus('ready');
         stops.push(
-          listen<Book>(collection(db, 'books'), (rows) => setBooks(rows.sort(byNewest))),
-          listen<Banner>(collection(db, 'banners'), (rows) => setBanners(rows.sort(byNewest).reverse())),
-          listen<Article>(collection(db, 'articles'), (rows) => setArticles(rows.sort(byNewest))),
-          onSnapshot(
-            doc(db, 'settings/business'),
-            (s) => setBusiness({ ...EMPTY_BUSINESS, ...(s.data() as Partial<BusinessInfo>) }),
-            () => {},
-          ),
           onAuthStateChanged(auth, async (next) => {
             const email = next?.email?.toLowerCase() ?? '';
             if (next && !email.endsWith(`@${cfg.schoolDomain}`)) {
@@ -147,11 +149,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [toast]);
 
+  // 책, 배너, 위클리, 판매자 정보. 서버가 모아 둔 목록 하나를 받는다.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    let cancelled = false;
+    let etag = '';
+    let last = 0;
+    async function load() {
+      last = Date.now();
+      const res = await fetch('/api/catalog');
+      if (!res.ok) throw new Error(`catalog ${res.status}`);
+      const next = res.headers.get('ETag') ?? '';
+      const data = (await res.json()) as Catalog;
+      if (cancelled || (next && next === etag)) return;
+      etag = next;
+      setBooks(data.books.sort(byNewest));
+      setBanners(data.banners.sort(byNewest).reverse());
+      setArticles(data.articles.sort(byNewest));
+      setBusiness({ ...EMPTY_BUSINESS, ...data.business });
+    }
+    const refresh = () => void load().catch((err) => console.error('목록을 새로 받지 못했습니다', err));
+    const onVisible = () => document.visibilityState === 'visible' && Date.now() - last > 20_000 && refresh();
+    load().catch((err) => {
+      console.error('목록을 받지 못했습니다', err);
+      if (!cancelled) setStatus('offline');
+    });
+    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), CATALOG_POLL_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    changes.addEventListener('catalog', refresh);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      changes.removeEventListener('catalog', refresh);
+    };
+  }, [status]);
+
   // 내 정보
   const uid = user?.uid;
   const email = user?.email?.toLowerCase() ?? '';
   useEffect(() => {
     setAdmin(false);
+    setWishes([]);
     setAdminCheck('checking');
     setRawProfile(null);
     setProfileLoaded(false);
@@ -160,10 +199,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!uid) return;
     const { db } = getBackend();
     let cancelled = false;
-    post<{ admin: boolean }>('session').then(
+    post<{ admin: boolean; wishes: Wish[] }>('session').then(
       (s) => {
         if (cancelled) return;
         setAdmin(s.admin);
+        setWishes(s.wishes);
         setAdminCheck('done');
       },
       (err: unknown) => {
@@ -204,14 +244,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setInquiries(null);
     if (!uid) return;
     const { db } = getBackend();
-    const all = (name: string) => query(collection(db, name), orderBy('createdAtMs', 'desc'), limit(300));
+    const recent = (name: string, n: number) => query(collection(db, name), orderBy('createdAtMs', 'desc'), limit(n));
     const mine = (name: string, field: string) => query(collection(db, name), where(field, '==', email));
     const newest = (a: { createdAtMs: number }, b: { createdAtMs: number }) => b.createdAtMs - a.createdAtMs;
+    type Row = Record<string, unknown> & { id: string };
+    // 관리자는 최근 주문에 더해, 오래됐어도 아직 끝나지 않은 주문을 빠짐없이 본다.
+    const open = Object.keys(LEGACY_STATUS).filter((s) => OPEN_STATUSES.includes(LEGACY_STATUS[s]!));
+    const sources = admin
+      ? [recent('orders', 200), query(collection(db, 'orders'), where('status', 'in', [...OPEN_STATUSES, ...open]))]
+      : [mine('orders', 'buyerEmail')];
+    const parts: (Row[] | null)[] = sources.map(() => null);
     const stops = [
-      listen<Record<string, unknown> & { id: string }>(admin ? all('orders') : mine('orders', 'buyerEmail'), (rows) =>
-        setOrders(rows.map((r) => normalizeOrder(r.id, r)).sort(newest)),
+      ...sources.map((source, i) =>
+        listen<Row>(source, (rows) => {
+          parts[i] = rows;
+          if (parts.some((p) => !p)) return;
+          const byId = new Map(parts.flatMap((p) => p!).map((r) => [r.id, normalizeOrder(r.id, r)]));
+          setOrders([...byId.values()].sort(newest));
+        }),
       ),
-      listen<Inquiry>(admin ? all('inquiries') : mine('inquiries', 'userEmail'), (rows) => setInquiries(rows.sort(newest))),
+      listen<Inquiry>(admin ? recent('inquiries', 200) : mine('inquiries', 'userEmail'), (rows) => setInquiries(rows.sort(newest))),
     ];
     return () => stops.forEach((stop) => stop());
   }, [uid, email, admin]);
@@ -254,11 +306,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [email, rawProfile],
   );
 
+  const saveWish = useCallback(async (q: string, remove = false) => {
+    const { wishes: next } = await post<{ wishes: Wish[] }>('wishes', { q, remove });
+    setWishes(next);
+  }, []);
+
+  const checkingAccount = user === undefined || (!!user && !profileLoaded);
   const requireLogin = useCallback(() => {
     if (profile) return true;
-    if (!user) setLoginOpen(true);
+    if (checkingAccount) toast('로그인 정보를 확인하고 있습니다. 잠시 후 다시 눌러 주세요.');
+    else if (!user) setLoginOpen(true);
     return false;
-  }, [profile, user, setLoginOpen]);
+  }, [profile, checkingAccount, user, setLoginOpen, toast]);
 
   const toggleCart = useCallback(
     async (bookId: string) => {
@@ -285,6 +344,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     adminCheck,
     profile,
     needsOnboarding: !!user && profileLoaded && !profile,
+    checkingAccount,
     books,
     banners,
     articles,
@@ -293,6 +353,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     orders,
     inquiries,
     restriction,
+    wishes,
+    saveWish,
     signIn,
     signOut,
     saveProfile,

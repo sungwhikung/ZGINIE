@@ -395,6 +395,52 @@ dt { color: var(--ink-2); white-space: nowrap; }
 .toast { padding: 13px 20px; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 500; box-shadow: 0 8px 28px rgb(13 18 48 / 0.3); }
 .toast.error { background: #8f1626; }
 
+/* ---- 책 신청, 찾는 책, 정산, 명단 ---- */
+.page-head p a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+.chips + .admin-list { margin-top: 20px; }
+.stack { display: grid; gap: 24px; align-content: start; }
+.photo-slots.two { grid-template-columns: repeat(2, minmax(0, 150px)); }
+.offer-head { display: flex; align-items: center; gap: 8px; }
+.inquiry .text-btn { justify-self: start; }
+.o-waiting { background: var(--marker); }
+.o-accepted { background: var(--blue); color: #fff; }
+.o-received { background: var(--blue-wash); color: var(--blue-deep); }
+.o-listed { background: #e2f4ec; color: var(--green); }
+.offer-photos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.offer-photos img { height: 220px; border-radius: 6px; }
+.wanted { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.wanted li { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; }
+.wanted b { color: var(--blue); }
+.wish-form { display: flex; gap: 8px; max-width: 480px; margin-bottom: 10px; }
+.sell-cta { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 28px 32px; border-radius: 12px; background: var(--blue-wash); }
+.sell-cta p { margin-top: 6px; color: var(--ink-2); }
+.isbn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.isbn-row > label:first-child { flex: 1 1 180px; }
+.isbn-row label.btn { display: inline-flex; position: relative; font-size: 1rem; cursor: pointer; }
+.isbn-row label.btn:focus-within { outline: 3px solid var(--blue); outline-offset: 2px; }
+.isbn-row input[type='file'] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.month input { width: auto; }
+.totals { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 24px; border-block: 2px solid var(--ink); }
+.totals > div { padding: 16px 4px; }
+.totals > div + div { padding-left: 20px; border-left: 1px solid var(--line); }
+.totals dt { font-size: 0.875rem; color: var(--ink-2); }
+.totals dd { font-size: 1.375rem; font-weight: 700; }
+.table-wrap { overflow-x: auto; margin-bottom: 14px; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
+.table th, .table td { padding: 12px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table th { font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.table td:nth-child(-n + 2) { white-space: nowrap; }
+.table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tick { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 4px; font-weight: 700; line-height: 1; }
+.pickup-list .hint { margin-bottom: 16px; }
+
+@media print {
+  .top, .foot, .tabbar, .tabs, .page-head, .no-print, .toast-area { display: none !important; }
+  .page { padding: 0; }
+  body { padding: 0; }
+  .table tr { break-inside: avoid; }
+}
+
 @media (max-width: 960px) {
   .book-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .checkout, .two-col, .two-col.even { grid-template-columns: 1fr; }
@@ -434,6 +480,10 @@ dt { color: var(--ink-2); white-space: nowrap; }
   .front-grid { grid-template-columns: 1fr; gap: 28px; }
   .front-side { border-left: 0; border-top: 1px solid #cdc6b2; padding: 24px 0 0; }
   .search { width: 100%; }
+  .admin .tabs { flex-wrap: wrap; gap: 0 22px; }
+  .sell-cta { flex-direction: column; align-items: flex-start; padding: 24px 20px; }
+  .totals dd { font-size: 1.0625rem; }
+  .totals > div + div { padding-left: 12px; }
   .filters .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; max-width: 100vw; }
   .chips button { white-space: nowrap; }
   .book-page { grid-template-columns: 1fr; }

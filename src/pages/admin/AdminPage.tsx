@@ -4,6 +4,9 @@ import { useStore } from '../../lib/store.tsx';
 import { AdminArticles, AdminBanners } from './AdminContent.tsx';
 import { AdminBooks } from './AdminBooks.tsx';
 import { AdminOrders, needsAction } from './AdminOrders.tsx';
+import { AdminOffers } from './AdminOffers.tsx';
+import { AdminSales } from './AdminSales.tsx';
+import { PickupList } from './PickupList.tsx';
 import { AdminInquiries, AdminSettings } from './AdminDesk.tsx';
 
 export default function AdminPage() {
@@ -40,9 +43,11 @@ function Admin() {
   const tabs: [string, string, number?][] = [
     ['orders', '주문', todo],
     ['books', '책'],
+    ['offers', '신청'],
     ['articles', '위클리'],
     ['banners', '배너'],
     ['inquiries', '문의', waiting],
+    ['sales', '정산'],
     ['settings', '설정'],
   ];
   return (
@@ -56,7 +61,13 @@ function Admin() {
           </NavLink>
         ))}
       </nav>
-      {tab === 'books' ? (
+      {tab === 'pickup' ? (
+        <PickupList />
+      ) : tab === 'offers' ? (
+        <AdminOffers />
+      ) : tab === 'sales' ? (
+        <AdminSales />
+      ) : tab === 'books' ? (
         <AdminBooks />
       ) : tab === 'articles' ? (
         <AdminArticles />

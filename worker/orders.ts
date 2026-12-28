@@ -23,6 +23,8 @@ const ORDER_ID = /^GN[A-Za-z0-9-]{4,40}$/;
 export interface Ctx {
   db: Firestore;
   now: number;
+  /** 이번 요청에서 상태가 바뀐 책. 끝난 뒤 공개 목록을 갱신한다. */
+  touched: Set<string>;
 }
 
 // ---------------------------------------------------------------- 공통
@@ -53,17 +55,20 @@ function setOrder(tx: Tx, ctx: Ctx, id: string, patch: Partial<Order>): void {
 }
 
 /** 이 주문이 잡고 있는 책의 상태를 바꾼다. 다른 주문이 잡은 책은 건드리지 않는다. */
-async function setBooks(tx: Tx, order: Order, patch: { status: Book['status']; orderId: string }): Promise<void> {
+async function setBooks(tx: Tx, ctx: Ctx, order: Order, patch: { status: Book['status']; orderId: string }): Promise<void> {
   const snaps = await tx.getAll(order.bookIds.map((id) => `books/${id}`));
   for (const snap of snaps) {
-    if (snap && snap.data.orderId === order.id) tx.merge(`books/${snap.id}`, patch, true);
+    if (snap && snap.data.orderId === order.id) {
+      tx.merge(`books/${snap.id}`, patch, true);
+      ctx.touched.add(`books/${snap.id}`);
+    }
   }
 }
 
-const releaseBooks = (tx: Tx, order: Order) => setBooks(tx, order, { status: '판매중', orderId: '' });
+const releaseBooks = (tx: Tx, ctx: Ctx, order: Order) => setBooks(tx, ctx, order, { status: '판매중', orderId: '' });
 
 async function closeOrder(tx: Tx, ctx: Ctx, order: Order, status: 'cancelled' | 'refunded', reason: string) {
-  await releaseBooks(tx, order);
+  await releaseBooks(tx, ctx, order);
   setOrder(tx, ctx, order.id, { status, closeReason: reason, closedAtMs: ctx.now, refundAccount: undefined });
 }
 
@@ -149,21 +154,27 @@ export async function createOrder(ctx: Ctx, caller: Caller, body: Record<string,
       expiresAtMs: depositExpiresAt(pickupDate),
     };
     tx.create(`orders/${id}`, { ...order });
-    for (const item of items) tx.merge(`books/${item.bookId}`, { status: '예약중', orderId: id }, true);
+    for (const item of items) {
+      tx.merge(`books/${item.bookId}`, { status: '예약중', orderId: id }, true);
+      ctx.touched.add(`books/${item.bookId}`);
+    }
     return order;
   });
 }
 
 // ---------------------------------------------------------------- 취소와 환불
 
-export async function cancelByBuyer(ctx: Ctx, caller: Caller, rawId: string, body: Record<string, unknown>) {
+export async function cancelByBuyer(ctx: Ctx, caller: Caller, rawId: string, body: Record<string, unknown>): Promise<Order> {
   const id = assertOrderId(rawId);
-  await ctx.db.transaction(async (tx) => {
+  return ctx.db.transaction(async (tx) => {
     const order = await loadOrder(tx, id);
     assertOwner(order, caller);
 
     const sentMoney = order.status === 'paid' || (order.status === 'awaiting_deposit' && order.depositNotifiedAtMs);
-    if (order.status === 'awaiting_deposit' && !sentMoney) return closeOrder(tx, ctx, order, 'cancelled', '구매자가 취소했습니다.');
+    if (order.status === 'awaiting_deposit' && !sentMoney) {
+      await closeOrder(tx, ctx, order, 'cancelled', '구매자가 취소했습니다.');
+      return { ...order, status: 'cancelled' };
+    }
     if (!sentMoney) throw new ApiError(409, 'not_cancellable', '지금은 취소할 수 없는 주문입니다.');
     if (!canSelfRefund(order.pickupDate, ctx.now))
       throw new ApiError(409, 'too_late', '수령일부터는 직접 취소할 수 없습니다. 1:1 문의로 알려 주세요.');
@@ -173,16 +184,20 @@ export async function cancelByBuyer(ctx: Ctx, caller: Caller, rawId: string, bod
       refundAccount: text(body.refundAccount, '환불받을 계좌', 80),
       closeReason: '구매자가 취소했습니다.',
     });
+    return { ...order, status: 'refund_requested' };
   });
 }
 
-export async function notifyDeposit(ctx: Ctx, caller: Caller, rawId: string): Promise<void> {
+/** 처음 알린 것이면 주문을, 이미 알렸으면 null을 돌려준다. */
+export async function notifyDeposit(ctx: Ctx, caller: Caller, rawId: string): Promise<Order | null> {
   const id = assertOrderId(rawId);
-  await ctx.db.transaction(async (tx) => {
+  return ctx.db.transaction(async (tx) => {
     const order = await loadOrder(tx, id);
     assertOwner(order, caller);
     if (order.status !== 'awaiting_deposit') throw new ApiError(409, 'bad_state', '입금을 기다리는 주문이 아닙니다.');
+    if (order.depositNotifiedAtMs) return null;
     setOrder(tx, ctx, id, { depositNotifiedAtMs: ctx.now });
+    return order;
   });
 }
 
@@ -200,12 +215,12 @@ export async function adminAction(ctx: Ctx, rawId: string, body: Record<string, 
     switch (action) {
       case 'confirm_deposit':
         need('awaiting_deposit');
-        await setBooks(tx, order, { status: '판매 완료', orderId: id });
+        await setBooks(tx, ctx, order, { status: '판매 완료', orderId: id });
         setOrder(tx, ctx, id, { status: 'paid', paidAtMs: ctx.now });
         return;
       case 'picked_up':
         need('paid');
-        await setBooks(tx, order, { status: '판매 완료', orderId: '' });
+        await setBooks(tx, ctx, order, { status: '판매 완료', orderId: '' });
         setOrder(tx, ctx, id, { status: 'picked_up', pickedUpAtMs: ctx.now });
         return;
       case 'cancel':
@@ -233,6 +248,8 @@ export async function adminAction(ctx: Ctx, rawId: string, body: Record<string, 
       }
       case 'refund':
         need('paid', 'picked_up', 'refund_requested');
+        // 입금 확인 전에 환불했어도 들어왔다 나간 돈이므로 정산에 둘 다 잡는다.
+        if (!order.paidAtMs) setOrder(tx, ctx, id, { paidAtMs: ctx.now });
         if (order.status === 'picked_up')
           setOrder(tx, ctx, id, { status: 'refunded', closedAtMs: ctx.now, closeReason: '동아리에서 환불했습니다.' });
         else await closeOrder(tx, ctx, order, 'refunded', order.closeReason ?? '동아리에서 환불했습니다.');
@@ -266,4 +283,24 @@ export async function sweep(ctx: Ctx): Promise<number> {
     }
   }
   return due.length;
+}
+
+/** 아침마다 동아리 채널에 보낼 오늘 할 일. 할 일이 없으면 빈 문자열. */
+export async function morningSummary(ctx: Ctx): Promise<string> {
+  const [open, inquiries, offers] = await Promise.all([
+    ctx.db.query('orders', [['status', 'IN', ['awaiting_deposit', 'paid', 'refund_requested'] satisfies OrderStatus[]]], { limit: 300 }),
+    ctx.db.query('inquiries', [['status', 'EQUAL', '답변 대기']], { limit: 100 }),
+    ctx.db.query('offers', [['status', 'EQUAL', 'waiting']], { limit: 100 }),
+  ]);
+  const today = todayKst(ctx.now);
+  const list = open.map((o) => normalizeOrder(o.id, o.data));
+  const rows: [label: string, count: number][] = [
+    ['오늘 수령', list.filter((o) => o.status === 'paid' && o.pickupDate === today).length],
+    ['입금 확인', list.filter((o) => o.status === 'awaiting_deposit' && o.depositNotifiedAtMs).length],
+    ['환불', list.filter((o) => o.status === 'refund_requested').length],
+    ['문의 답변', inquiries.length],
+    ['책 신청 검토', offers.length],
+  ];
+  const todo = rows.filter(([, n]) => n > 0);
+  return todo.length ? `오늘 할 일: ${todo.map(([label, n]) => `${label} ${n}건`).join(', ')}` : '';
 }

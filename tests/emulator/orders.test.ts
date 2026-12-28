@@ -21,7 +21,7 @@ const status = async (id: string) => (await read(`orders/${id}`))?.status;
 const book = async (id: string) => (await read(`books/${id}`))?.status;
 /** 저장된 시각을 과거로 돌려 시간이 흐른 상황을 만든다. */
 const age = (id: string, patch: Record<string, number>) => write(`orders/${id}`, patch);
-const cron = () => sweep({ db, now: Date.now() });
+const cron = () => sweep({ db, now: Date.now(), touched: new Set() });
 
 describe('주문 만들기', () => {
   it('금액은 서버의 책 가격으로 계산하고 책을 예약한다', async () => {
@@ -185,7 +185,7 @@ describe('기타', () => {
 
   it('설정 응답에 비밀값이 섞이지 않는다', async () => {
     const worker = (await import('../../worker/index.ts')).default;
-    const body = await (await worker.fetch(new Request('https://ginie.test/api/config'), env)).text();
+    const body = await (await worker.fetch(new Request('https://ginie.test/api/config'), env, { waitUntil: () => {} })).text();
     expect(body).not.toContain(ADMIN);
   });
 });
