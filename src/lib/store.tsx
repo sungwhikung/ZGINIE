@@ -42,6 +42,8 @@ interface Store {
   /** 로그인 여부를 아직 모르면 undefined */
   user: User | null | undefined;
   admin: boolean;
+  /** 관리자인지 서버에 물어본 결과. 실패했으면 이유를 담는다. */
+  adminCheck: 'checking' | 'done' | { error: string };
   /** 약관에 동의하고 정보를 입력한 회원만 값이 있다. */
   profile: UserProfile | null;
   needsOnboarding: boolean;
@@ -94,6 +96,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<PublicConfig | null>(null);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [admin, setAdmin] = useState(false);
+  const [adminCheck, setAdminCheck] = useState<Store['adminCheck']>('checking');
   const [rawProfile, setRawProfile] = useState<Partial<UserProfile> | null>(null);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [books, setBooks] = useState<Book[] | null>(null);
@@ -149,6 +152,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const email = user?.email?.toLowerCase() ?? '';
   useEffect(() => {
     setAdmin(false);
+    setAdminCheck('checking');
     setRawProfile(null);
     setProfileLoaded(false);
     setRestriction(null);
@@ -157,8 +161,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { db } = getBackend();
     let cancelled = false;
     post<{ admin: boolean }>('session').then(
-      (s) => !cancelled && setAdmin(s.admin),
-      (err: unknown) => !cancelled && toast(errorMessage(err), 'error'),
+      (s) => {
+        if (cancelled) return;
+        setAdmin(s.admin);
+        setAdminCheck('done');
+      },
+      (err: unknown) => {
+        if (cancelled) return;
+        setAdminCheck({ error: errorMessage(err) });
+        toast(errorMessage(err), 'error');
+      },
     );
     const stops = [
       onSnapshot(
@@ -270,6 +282,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     config,
     user,
     admin,
+    adminCheck,
     profile,
     needsOnboarding: !!user && profileLoaded && !profile,
     books,

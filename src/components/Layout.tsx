@@ -35,6 +35,11 @@ export function Layout({ children }: { children: ReactNode }) {
             {admin && <NavLink to="/admin">동아리 관리</NavLink>}
           </nav>
           <div className="top-side">
+            {admin && (
+              <Link to="/admin" className="btn btn-line btn-small admin-link">
+                동아리 관리
+              </Link>
+            )}
             <Link to="/cart" className="icon-btn cart-link" aria-label={cartLabel}>
               <Icon name="bag" />
               {cartCount > 0 && <b>{cartCount}</b>}
