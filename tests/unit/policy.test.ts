@@ -6,7 +6,6 @@ import {
   firstPickupDay,
   isPickupDay,
   normalizeOrder,
-  orderName,
   penaltyUntil,
   todayKst,
 } from '../../shared/policy.ts';
@@ -19,25 +18,23 @@ describe('날짜는 한국 시간으로 계산한다', () => {
     expect(todayKst(Date.parse('2026-03-02T14:59:59Z'))).toBe('2026-03-02');
   });
 
-  it('카드는 다음 날부터, 계좌입금은 4일 뒤부터 수령할 수 있다', () => {
+  it('4일 뒤부터 수령할 수 있다', () => {
     const now = kst('2026-03-02T10:00:00'); // 월요일
-    expect(isPickupDay('2026-03-02', 'card', [], now)).toBe(false);
-    expect(isPickupDay('2026-03-03', 'card', [], now)).toBe(true);
-    expect(isPickupDay('2026-03-05', 'transfer', [], now)).toBe(false);
-    expect(isPickupDay('2026-03-06', 'transfer', [], now)).toBe(true);
+    expect(isPickupDay('2026-03-05', [], now)).toBe(false);
+    expect(isPickupDay('2026-03-06', [], now)).toBe(true);
   });
 
   it('주말과 쉬는 날은 건너뛴다', () => {
-    const now = kst('2026-03-06T10:00:00'); // 금요일
-    expect(isPickupDay('2026-03-07', 'card', [], now)).toBe(false);
-    expect(firstPickupDay('card', [], now)).toBe('2026-03-09');
-    expect(firstPickupDay('card', ['2026-03-09'], now)).toBe('2026-03-10');
+    const now = kst('2026-03-03T10:00:00'); // 화요일, 4일 뒤는 토요일
+    expect(isPickupDay('2026-03-07', [], now)).toBe(false);
+    expect(firstPickupDay([], now)).toBe('2026-03-09');
+    expect(firstPickupDay(['2026-03-09'], now)).toBe('2026-03-10');
   });
 
   it('없는 날짜와 너무 먼 날짜는 거절한다', () => {
     const now = kst('2026-02-20T10:00:00');
-    expect(isPickupDay('2026-02-30', 'card', [], now)).toBe(false);
-    expect(isPickupDay('2026-09-01', 'card', [], now)).toBe(false);
+    expect(isPickupDay('2026-02-30', [], now)).toBe(false);
+    expect(isPickupDay('2026-09-01', [], now)).toBe(false);
   });
 
   it('입금은 마감일이 끝날 때까지 받는다', () => {
@@ -73,10 +70,5 @@ describe('주문', () => {
       pickupDate: '2026-03-06',
     });
     expect(o).toMatchObject({ status: 'awaiting_deposit', total: 9000, bookIds: ['bk-1'], buyerName: '홍길동', legacy: true });
-  });
-
-  it('주문 이름은 100자를 넘지 않는다', () => {
-    expect(orderName([{ title: '가'.repeat(200) }, { title: 'b' }]).length).toBeLessThanOrEqual(100);
-    expect(orderName([{ title: '개념원리' }, { title: 'b' }, { title: 'c' }])).toBe('개념원리 외 2권');
   });
 });

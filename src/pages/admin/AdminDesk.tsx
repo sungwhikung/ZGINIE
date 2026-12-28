@@ -56,7 +56,7 @@ const BUSINESS_FIELDS: [keyof BusinessInfo, string, string][] = [
 ];
 
 export function AdminSettings() {
-  const { settings, business, config } = useStore();
+  const { settings, business } = useStore();
   const { toast } = useUi();
 
   async function save(path: string, data: Record<string, unknown>) {
@@ -82,7 +82,6 @@ export function AdminSettings() {
       pickupPlace: get('pickupPlace'),
       pickupTime: get('pickupTime'),
       closedDates: [...new Set(closedDates)].sort(),
-      cardEnabled: f.get('cardEnabled') === 'on',
       transferEnabled: f.get('transferEnabled') === 'on',
     });
   }
@@ -96,20 +95,11 @@ export function AdminSettings() {
   return (
     <div className="two-col even">
       <form key={JSON.stringify(settings)} className="panel form" onSubmit={saveShop}>
-        <h2>결제와 수령</h2>
+        <h2>입금과 수령</h2>
         <label className="check">
-          <input type="checkbox" name="cardEnabled" defaultChecked={settings.cardEnabled} /> 카드·간편결제 받기
+          <input type="checkbox" name="transferEnabled" defaultChecked={settings.transferEnabled} /> 주문 받기
         </label>
-        <p className="hint">
-          {!config?.tossClientKey
-            ? '토스 키가 아직 없어 온라인 결제가 보이지 않습니다. GitHub 비밀키에 넣어 주세요.'
-            : config.testMode
-              ? '지금은 테스트 키라 실제 돈이 오가지 않습니다.'
-              : '실제 결제가 이루어지는 상태입니다.'}
-        </p>
-        <label className="check">
-          <input type="checkbox" name="transferEnabled" defaultChecked={settings.transferEnabled} /> 계좌입금 받기
-        </label>
+        <p className="hint">방학처럼 잠시 쉴 때 끄세요. 계좌번호가 비어 있어도 주문을 받지 않습니다.</p>
         <div className="form-row">
           <label>
             은행
@@ -143,7 +133,7 @@ export function AdminSettings() {
 
       <form key={JSON.stringify(business)} className="panel form" onSubmit={saveBusiness}>
         <h2>판매자 정보</h2>
-        <p className="hint">화면 맨 아래에 누구나 볼 수 있게 표시됩니다. 온라인으로 물건을 팔 때 법으로 공개해야 하고, 토스 심사에서도 확인합니다.</p>
+        <p className="hint">화면 맨 아래에 누구나 볼 수 있게 표시됩니다. 온라인으로 물건을 팔 때 법으로 공개해야 합니다.</p>
         {BUSINESS_FIELDS.map(([key, label, placeholder]) => (
           <label key={key}>
             {label}

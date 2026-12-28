@@ -96,8 +96,8 @@ export function HomePage() {
             <p>등급과 속지 사진을 보고 장바구니에 담으세요.</p>
           </li>
           <li>
-            <strong>결제하고 날짜를 정합니다</strong>
-            <p>카드·간편결제는 다음 등교일부터, 계좌입금은 4일 뒤부터 받을 수 있습니다.</p>
+            <strong>날짜를 정하고 입금합니다</strong>
+            <p>4일 뒤부터 받을 수 있고, 받는 날 3일 전까지 입금하면 됩니다.</p>
           </li>
           <li>
             <strong>{settings.pickupPlace}에서 받습니다</strong>

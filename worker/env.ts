@@ -2,13 +2,10 @@ export interface Env {
   SCHOOL_DOMAIN: string;
   FIREBASE_WEB_CONFIG?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
-  TOSS_CLIENT_KEY?: string;
-  TOSS_SECRET_KEY?: string;
   ADMIN_EMAILS?: string;
-  /** 아래 세 개는 로컬 개발(.dev.vars)과 테스트에서만 쓴다. */
+  /** 아래 두 개는 로컬 개발(.dev.vars)과 테스트에서만 쓴다. */
   FIRESTORE_EMULATOR_HOST?: string;
   FIREBASE_AUTH_EMULATOR_HOST?: string;
-  TOSS_API_BASE?: string;
 }
 
 export function firebaseWebConfig(env: Env): Record<string, string> | null {

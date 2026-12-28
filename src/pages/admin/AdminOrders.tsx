@@ -77,15 +77,11 @@ interface Action {
 }
 
 function actionsFor(o: Order): Action[] {
-  const refundBody =
-    o.method === 'card'
-      ? `토스페이먼츠에서 ${won(o.total)} 전액이 바로 환불됩니다. 되돌릴 수 없습니다.`
-      : `${won(o.total)}을 학생에게 이미 보냈을 때만 누르세요. 이 버튼은 돈을 보내지 않습니다.`;
   const refund: Action = {
     action: 'refund',
-    label: o.method === 'card' ? '환불' : '환불 완료',
-    title: o.method === 'card' ? '결제를 환불할까요?' : '환불을 끝냈나요?',
-    body: refundBody,
+    label: '환불 완료',
+    title: '환불을 끝냈나요?',
+    body: `${won(o.total)}을 학생에게 이미 보냈을 때만 누르세요. 이 버튼은 돈을 보내지 않습니다.`,
     danger: true,
   };
   switch (o.status) {
@@ -117,7 +113,7 @@ function actionsFor(o: Order): Action[] {
                 action: 'no_show',
                 label: '미수령 기록',
                 title: '미수령으로 기록할까요?',
-                body: '이 학생의 주문을 제한합니다. 결제는 그대로 남으니 날짜를 다시 잡거나 환불해 주세요.',
+                body: '이 학생의 주문을 제한합니다. 주문은 그대로 남으니 날짜를 다시 잡거나 환불해 주세요.',
                 danger: true,
               },
             ]),
@@ -173,7 +169,7 @@ function AdminOrder({ order: o }: { order: Order }) {
         </h3>
         <p>{o.items.map((i) => i.title).join(', ')}</p>
         <small>
-          {o.payLabel ?? (o.method === 'card' ? '온라인 결제' : '계좌입금')} · 수령 {koreanDate(o.pickupDate)} · {o.buyerEmail}
+          수령 {koreanDate(o.pickupDate)} · {o.buyerEmail}
         </small>
         {o.status === 'awaiting_deposit' && (
           <p className="hint">
@@ -191,11 +187,6 @@ function AdminOrder({ order: o }: { order: Order }) {
       <div className="admin-order-side">
         <strong>{won(o.total)}</strong>
         <div className="order-actions">
-          {o.receiptUrl && (
-            <a className="btn btn-line btn-small" href={o.receiptUrl} target="_blank" rel="noreferrer">
-              영수증
-            </a>
-          )}
           {o.status === 'paid' && (
             <button className="btn btn-line btn-small" disabled={busy} onClick={() => setDateOpen(true)}>
               날짜 변경

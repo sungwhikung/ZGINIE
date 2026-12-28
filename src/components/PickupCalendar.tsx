@@ -1,10 +1,8 @@
 import { useState } from 'react';
 import { addDays, isPickupDay, koreanDate, todayKst, weekday } from '../../shared/policy.ts';
-import type { PayMethod } from '../../shared/types.ts';
 import { Icon } from './Icon.tsx';
 
 export function PickupCalendar(props: {
-  method: PayMethod;
   closedDates: string[];
   value: string;
   onChange: (ymd: string) => void;
@@ -45,7 +43,7 @@ export function PickupCalendar(props: {
           </span>
         ))}
         {days.map((ymd, i) => {
-          const ok = isPickupDay(ymd, props.method, props.closedDates, now);
+          const ok = isPickupDay(ymd, props.closedDates, now);
           return (
             <button
               key={ymd}

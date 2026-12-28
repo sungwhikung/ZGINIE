@@ -60,10 +60,6 @@ function Orders() {
 
 function orderMessage(o: Order): string {
   switch (o.status) {
-    case 'pending_payment':
-      return '아직 결제하지 않았습니다. 15분 안에 결제하지 않으면 자동으로 취소됩니다.';
-    case 'confirming':
-      return '결제사의 확인을 기다리고 있습니다. 다시 결제하지 마세요.';
     case 'awaiting_deposit':
       return o.depositNotifiedAtMs
         ? '동아리가 입금을 확인하고 있습니다.'
@@ -72,8 +68,6 @@ function orderMessage(o: Order): string {
       return o.noShow ? '정한 날에 책을 받지 않았습니다. 1:1 문의로 새 날짜를 정해 주세요.' : '정한 날에 학번과 이름을 말하고 받아 가세요.';
     case 'refund_requested':
       return '동아리가 환불을 준비하고 있습니다.';
-    case 'refunding':
-      return '결제사에 환불을 요청했습니다. 끝나면 여기에 표시됩니다.';
     default:
       return o.closeReason ?? '';
   }
@@ -100,19 +94,18 @@ function OrderCard({ order: o }: { order: Order }) {
 
   const sentMoney = o.status === 'paid' || (o.status === 'awaiting_deposit' && !!o.depositNotifiedAtMs);
   const canCancel =
-    o.status === 'pending_payment' ||
     (o.status === 'awaiting_deposit' && !sentMoney) ||
     (sentMoney && canSelfRefund(o.pickupDate, Date.now()));
 
   async function cancel() {
-    if (sentMoney && o.method === 'transfer') return setRefundOpen(true);
+    if (sentMoney) return setRefundOpen(true);
     const ok = await confirm({
-      title: sentMoney ? '결제를 취소하고 환불받을까요?' : '주문을 취소할까요?',
-      body: sentMoney ? `${won(o.total)} 전액을 결제한 수단으로 돌려드립니다.` : '예약한 책은 다른 학생이 살 수 있게 됩니다.',
-      action: sentMoney ? '환불받기' : '주문 취소',
+      title: '주문을 취소할까요?',
+      body: '예약한 책은 다른 학생이 살 수 있게 됩니다.',
+      action: '주문 취소',
       danger: true,
     });
-    if (ok) await run('cancel', {}, sentMoney ? '환불을 요청했습니다.' : '주문을 취소했습니다.');
+    if (ok) await run('cancel', {}, '주문을 취소했습니다.');
   }
 
   const closed = ['cancelled', 'refunded', 'picked_up'].includes(o.status);
@@ -144,7 +137,7 @@ function OrderCard({ order: o }: { order: Order }) {
           </dd>
         </div>
         <div>
-          <dt>{o.payLabel ?? (o.method === 'card' ? '온라인 결제' : '계좌입금')}</dt>
+          <dt>계좌입금</dt>
           <dd>
             <strong>{won(o.total)}</strong>
           </dd>
@@ -153,20 +146,10 @@ function OrderCard({ order: o }: { order: Order }) {
       <p className="order-msg">{orderMessage(o)}</p>
       {o.status === 'awaiting_deposit' && !o.depositNotifiedAtMs && <BankBox />}
       <div className="order-actions">
-        {o.receiptUrl && (
-          <a className="btn btn-line btn-small" href={o.receiptUrl} target="_blank" rel="noreferrer">
-            영수증
-          </a>
-        )}
         {canCancel && (
           <button className="btn btn-line btn-small" disabled={busy} onClick={() => void cancel()}>
             {sentMoney ? '취소하고 환불받기' : '주문 취소'}
           </button>
-        )}
-        {o.status === 'pending_payment' && (
-          <Link className="btn btn-primary btn-small" to={`/pay/${o.id}`}>
-            결제하기
-          </Link>
         )}
         {o.status === 'awaiting_deposit' && !o.depositNotifiedAtMs && (
           <button className="btn btn-primary btn-small" disabled={busy} onClick={() => void run('deposit', {}, '동아리에 알렸습니다.')}>
@@ -242,7 +225,7 @@ function Inquiries() {
         <label>
           종류
           <select name="category">
-            {['도서 상태 문의', '입금/결제 문의', '수령 문의', '기타 문의'].map((c) => (
+            {['도서 상태 문의', '입금/환불 문의', '수령 문의', '기타 문의'].map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>

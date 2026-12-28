@@ -9,7 +9,7 @@ import {
   todayKst,
   won,
 } from '../../shared/policy.ts';
-import type { Book, Order, PayMethod } from '../../shared/types.ts';
+import type { Book, Order } from '../../shared/types.ts';
 import { Cover } from '../components/Book.tsx';
 import { Empty, LoginGate, PageHead } from '../components/Layout.tsx';
 import { PickupCalendar } from '../components/PickupCalendar.tsx';
@@ -29,17 +29,14 @@ export function CartPage() {
 }
 
 function Cart() {
-  const { books, profile, settings, config, restriction, saveProfile, toggleCart } = useStore();
+  const { books, profile, settings, restriction, saveProfile, toggleCart } = useStore();
   const { toast } = useUi();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const only = params.get('only');
 
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const cardOn = settings.cardEnabled && !!config?.tossClientKey;
-  const bankOn = settings.transferEnabled && !!settings.accountNumber;
-  const [chosen, setChosen] = useState<PayMethod | null>(null);
-  const method: PayMethod = chosen ?? (cardOn ? 'card' : 'transfer');
+  const open = settings.transferEnabled && !!settings.accountNumber;
   const [pickedDate, setPickedDate] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -66,9 +63,9 @@ function Cart() {
   const selected = buyable.filter((b) => !excluded.has(b.id));
   const total = selected.reduce((sum, b) => sum + b.price, 0);
   const now = Date.now();
-  const date = isPickupDay(pickedDate, method, settings.closedDates, now)
+  const date = isPickupDay(pickedDate, settings.closedDates, now)
     ? pickedDate
-    : firstPickupDay(method, settings.closedDates, now);
+    : firstPickupDay(settings.closedDates, now);
   const blocked = restriction && restriction.blockedUntilMs > now ? restriction : null;
   const tooMany = selected.length > MAX_BOOKS_PER_ORDER;
 
@@ -86,18 +83,14 @@ function Cart() {
     try {
       const { order } = await post<{ order: Order }>('orders', {
         bookIds: selected.map((b) => b.id),
-        method,
         pickupDate: date,
         studentId: String(f.get('studentId')),
         buyerName: String(f.get('buyerName')),
       });
       const bought = new Set(order.bookIds);
       await saveProfile({ cart: profile!.cart.filter((id) => !bought.has(id)) }).catch(() => {});
-      if (method === 'card') navigate(`/pay/${order.id}`);
-      else {
-        toast('예약했습니다. 마감일까지 입금해 주세요.');
-        navigate('/my');
-      }
+      toast('예약했습니다. 마감일까지 입금해 주세요.');
+      navigate('/my');
     } catch (err) {
       toast(errorMessage(err), 'error');
       setBusy(false);
@@ -139,31 +132,11 @@ function Cart() {
         </section>
 
         <section className="panel">
-          <h2>결제 방법</h2>
-          <div className="choices">
-            <label className={cardOn ? '' : 'off'}>
-              <input type="radio" name="method" checked={method === 'card'} disabled={!cardOn} onChange={() => setChosen('card')} />
-              <span>
-                <strong>카드·간편결제</strong>
-                <small>{cardOn ? '바로 결제하고 다음 등교일부터 받습니다' : '준비 중입니다'}</small>
-              </span>
-            </label>
-            <label className={bankOn ? '' : 'off'}>
-              <input type="radio" name="method" checked={method === 'transfer'} disabled={!bankOn} onChange={() => setChosen('transfer')} />
-              <span>
-                <strong>동아리 계좌입금</strong>
-                <small>{bankOn ? '수령 3일 전까지 입금합니다' : '준비 중입니다'}</small>
-              </span>
-            </label>
-          </div>
-        </section>
-
-        <section className="panel">
           <h2>받을 날짜</h2>
           <p className="hint">
             {settings.pickupPlace}, {settings.pickupTime}
           </p>
-          <PickupCalendar key={method} method={method} closedDates={settings.closedDates} value={date} onChange={setPickedDate} />
+          <PickupCalendar closedDates={settings.closedDates} value={date} onChange={setPickedDate} />
         </section>
 
         <section className="panel">
@@ -174,7 +147,7 @@ function Cart() {
               <input name="studentId" required inputMode="numeric" pattern="\d{3,10}" title="숫자만 입력해 주세요" defaultValue={profile.studentId} />
             </label>
             <label>
-              {method === 'transfer' ? '입금자 이름' : '이름'}
+              입금자 이름
               <input name="buyerName" required maxLength={20} defaultValue={profile.displayName} />
             </label>
           </div>
@@ -182,7 +155,7 @@ function Cart() {
       </div>
 
       <aside className="panel summary">
-        <h2>결제 금액</h2>
+        <h2>입금할 금액</h2>
         <dl>
           <div>
             <dt>책</dt>
@@ -192,7 +165,7 @@ function Cart() {
             <dt>수령</dt>
             <dd>{date ? koreanDate(date) : '가능한 날짜 없음'}</dd>
           </div>
-          {method === 'transfer' && date && (
+          {date && (
             <div>
               <dt>입금 마감</dt>
               <dd>{koreanDate(depositDeadline(date))}</dd>
@@ -208,15 +181,16 @@ function Cart() {
             {blocked.reason}으로 {koreanDate(todayKst(blocked.blockedUntilMs))}까지 주문할 수 없습니다.
           </p>
         )}
+        {!open && <p className="note warn">지금은 주문을 받지 않습니다. 동아리 공지를 확인해 주세요.</p>}
         {tooMany && <p className="note warn">한 번에 {MAX_BOOKS_PER_ORDER}권까지 주문할 수 있습니다.</p>}
         <button
           className="btn btn-primary btn-wide"
-          disabled={busy || !selected.length || !date || !!blocked || tooMany || (!cardOn && !bankOn)}
+          disabled={busy || !selected.length || !date || !!blocked || tooMany || !open}
         >
-          {busy ? '예약하는 중' : method === 'card' ? `${won(total)} 결제하기` : `${won(total)} 예약하기`}
+          {busy ? '예약하는 중' : `${won(total)} 예약하기`}
         </button>
         <p className="hint">
-          주문하면 <Link to="/guide/refund">취소·환불 규정</Link>에 동의한 것으로 봅니다.
+          예약하면 입금할 계좌를 알려 드립니다. 주문하면 <Link to="/guide/refund">취소·환불 규정</Link>에 동의한 것으로 봅니다.
         </p>
       </aside>
     </form>

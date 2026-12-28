@@ -54,8 +54,6 @@ jobs:
           FIREBASE_WEB_CONFIG: ${{ secrets.FIREBASE_WEB_CONFIG }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-          TOSS_CLIENT_KEY: ${{ secrets.TOSS_CLIENT_KEY }}
-          TOSS_SECRET_KEY: ${{ secrets.TOSS_SECRET_KEY }}
       - if: steps.secrets.outputs.ready == 'true'
         run: npm ci && npm run build
       - name: 올리기

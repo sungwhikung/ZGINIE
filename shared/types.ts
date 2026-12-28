@@ -69,16 +69,11 @@ export interface Inquiry {
   createdAtMs: number;
 }
 
-export type PayMethod = 'card' | 'transfer';
-
 export type OrderStatus =
-  | 'pending_payment' // 카드 결제창을 연 상태. 15분 동안 책을 잡아 둔다.
-  | 'confirming' // 토스에 승인 요청을 보낸 상태
-  | 'awaiting_deposit' // 계좌입금 대기
-  | 'paid' // 결제 완료, 수령 대기
+  | 'awaiting_deposit' // 입금 대기. 책을 잡아 둔다.
+  | 'paid' // 입금 확인, 수령 대기
   | 'picked_up' // 수령 완료
-  | 'refund_requested' // 계좌입금 주문의 환불 요청
-  | 'refunding' // 토스에 취소 요청을 보낸 상태
+  | 'refund_requested' // 학생이 환불 계좌를 적고 취소한 상태
   | 'refunded'
   | 'cancelled';
 
@@ -93,33 +88,24 @@ export interface Order {
   buyerEmail: string;
   buyerUid: string;
   studentId: string;
-  /** 주문자 이름. 계좌입금이면 입금자명으로도 쓴다. */
+  /** 주문자 이름이자 입금자명 */
   buyerName: string;
   items: OrderItem[];
   bookIds: string[];
   total: number;
-  method: PayMethod;
   status: OrderStatus;
   pickupDate: string;
   pickupPlace: string;
   createdAtMs: number;
   updatedAtMs: number;
-  /** pending_payment / awaiting_deposit 이 자동으로 풀리는 시각 */
+  /** 입금하지 않으면 자동으로 풀리는 시각 */
   expiresAtMs: number;
   depositNotifiedAtMs?: number;
   paidAtMs?: number;
   pickedUpAtMs?: number;
   closedAtMs?: number;
   closeReason?: string;
-  paymentAttempt?: number;
-  paymentKey?: string;
-  tossOrderId?: string;
-  payLabel?: string;
-  receiptUrl?: string;
   refundAccount?: string;
-  /** refunding 으로 바뀌기 직전 상태와, 이번 환불 시도의 멱등키 */
-  refundFrom?: OrderStatus;
-  refundKey?: string;
   noShow?: boolean;
   /** 이전 버전 GINIE의 주문 */
   legacy?: boolean;
@@ -132,7 +118,7 @@ export interface ShopSettings {
   pickupPlace: string;
   pickupTime: string;
   closedDates: string[];
-  cardEnabled: boolean;
+  /** 꺼 두면 새 주문을 받지 않는다. */
   transferEnabled: boolean;
 }
 
@@ -168,8 +154,6 @@ export interface Restriction {
 
 export interface PublicConfig {
   firebase: Record<string, string> | null;
-  tossClientKey: string;
   schoolDomain: string;
-  testMode: boolean;
   emulator?: { auth: string; firestoreHost: string; firestorePort: number };
 }

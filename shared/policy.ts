@@ -1,16 +1,14 @@
-import type { Book, Order, OrderStatus, PayMethod, ShopSettings } from './types.ts';
+import type { Book, Order, OrderStatus, ShopSettings } from './types.ts';
 
 export const SUBJECTS = ['국어', '수학', '영어', '과학', '사회/역사', '문학/교양'] as const;
 export const GRADES = ['최상', '상', '중'] as const;
 
 export const MAX_BOOKS_PER_ORDER = 8;
-/** 결제가 끝나지 않은 채로 한 사람이 잡아 둘 수 있는 책 수 */
+/** 입금하지 않은 채로 한 사람이 잡아 둘 수 있는 책 수 */
 export const MAX_UNPAID_BOOKS = 8;
-export const CARD_HOLD_MINUTES = 15;
-export const MIN_CARD_TOTAL = 100;
 export const DEPOSIT_DEADLINE_DAYS = 3;
 export const MAX_PICKUP_DAYS_AHEAD = 60;
-const MIN_LEAD_DAYS: Record<PayMethod, number> = { card: 1, transfer: DEPOSIT_DEADLINE_DAYS + 1 };
+const MIN_LEAD_DAYS = DEPOSIT_DEADLINE_DAYS + 1;
 
 export const DEFAULT_SETTINGS: ShopSettings = {
   bankName: '',
@@ -19,30 +17,23 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   pickupPlace: '4층 행복공간',
   pickupTime: '점심시간',
   closedDates: [],
-  cardEnabled: true,
   transferEnabled: true,
 };
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
-  pending_payment: '결제 대기',
-  confirming: '결제 확인 중',
   awaiting_deposit: '입금 대기',
   paid: '수령 대기',
   picked_up: '수령 완료',
   refund_requested: '환불 요청',
-  refunding: '환불 처리 중',
   refunded: '환불 완료',
   cancelled: '취소됨',
 };
 
 /** 책을 계속 잡고 있는 주문 상태 */
 export const OPEN_STATUSES: OrderStatus[] = [
-  'pending_payment',
-  'confirming',
   'awaiting_deposit',
   'paid',
   'refund_requested',
-  'refunding',
 ];
 
 // ---------------------------------------------------------------- 날짜 (모두 한국 시간)
@@ -74,19 +65,19 @@ export function startOfDayKst(ymd: string): number {
   return Date.parse(`${ymd}T00:00:00Z`) - KST;
 }
 
-export function isPickupDay(ymd: string, method: PayMethod, closedDates: string[], now: number): boolean {
+export function isPickupDay(ymd: string, closedDates: string[], now: number): boolean {
   if (!isValidYmd(ymd)) return false;
   const day = weekday(ymd);
   if (day === 0 || day === 6 || closedDates.includes(ymd)) return false;
   const today = todayKst(now);
-  return ymd >= addDays(today, MIN_LEAD_DAYS[method]) && ymd <= addDays(today, MAX_PICKUP_DAYS_AHEAD);
+  return ymd >= addDays(today, MIN_LEAD_DAYS) && ymd <= addDays(today, MAX_PICKUP_DAYS_AHEAD);
 }
 
-export function firstPickupDay(method: PayMethod, closedDates: string[], now: number): string {
+export function firstPickupDay(closedDates: string[], now: number): string {
   const today = todayKst(now);
   for (let i = 1; i <= MAX_PICKUP_DAYS_AHEAD; i++) {
     const ymd = addDays(today, i);
-    if (isPickupDay(ymd, method, closedDates, now)) return ymd;
+    if (isPickupDay(ymd, closedDates, now)) return ymd;
   }
   return '';
 }
@@ -123,6 +114,10 @@ const LEGACY_STATUS: Record<string, OrderStatus> = {
   '입금 완료(수령 대기)': 'paid',
   '수령 완료': 'picked_up',
   취소됨: 'cancelled',
+  // 온라인 결제를 시험하던 때의 상태. 테스트 결제라 실제로 받은 돈은 없다.
+  pending_payment: 'awaiting_deposit',
+  confirming: 'awaiting_deposit',
+  refunding: 'refund_requested',
 };
 
 /** 이전 GINIE는 책 한 권이 주문 하나였다. 새 형식으로 바꿔서 읽는다. */
@@ -141,7 +136,6 @@ export function normalizeOrder(id: string, raw: Record<string, unknown>): Order 
     items: [{ bookId: String(raw.bookId ?? ''), title: String(raw.bookTitle ?? ''), price }],
     bookIds: raw.bookId ? [String(raw.bookId)] : [],
     total: price,
-    method: 'transfer',
     status,
     pickupDate,
     pickupPlace: '4층 행복공간 · 점심시간',
@@ -170,9 +164,4 @@ export function koreanDate(ymd: string): string {
   if (!isValidYmd(ymd)) return '날짜 미정';
   const [, m, d] = ymd.split('-').map(Number);
   return `${m}월 ${d}일 (${'일월화수목금토'[weekday(ymd)]})`;
-}
-
-export function orderName(items: { title: string }[]): string {
-  const first = (items[0]?.title ?? '중고책').slice(0, 80);
-  return items.length > 1 ? `${first} 외 ${items.length - 1}권` : first;
 }

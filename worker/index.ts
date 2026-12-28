@@ -6,13 +6,10 @@ import { ApiError, json, readJson } from './http.ts';
 import * as orders from './orders.ts';
 
 function publicConfig(env: Env): PublicConfig {
-  const tossClientKey = env.TOSS_SECRET_KEY ? (env.TOSS_CLIENT_KEY ?? '') : '';
   const [firestoreHost, firestorePort] = (env.FIRESTORE_EMULATOR_HOST ?? '').split(':');
   return {
     firebase: firebaseWebConfig(env),
-    tossClientKey,
     schoolDomain: env.SCHOOL_DOMAIN,
-    testMode: tossClientKey.startsWith('test_'),
     ...(firestoreHost && env.FIREBASE_AUTH_EMULATOR_HOST
       ? {
           emulator: {
@@ -60,12 +57,9 @@ async function deleteAccount(db: Firestore, caller: Caller): Promise<void> {
       'status',
       'IN',
       [
-        'pending_payment',
-        'confirming',
         'awaiting_deposit',
         'paid',
         'refund_requested',
-        'refunding',
         '입금 대기(예약중)',
         '입금 완료(수령 대기)',
       ],
@@ -81,13 +75,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method !== 'POST') throw new ApiError(404, 'not_found', '없는 주소입니다.');
 
   const db = new Firestore(env);
-  const ctx: orders.Ctx = { env, db, now: Date.now() };
-
-  if (path === '/api/webhooks/toss') {
-    await orders.handleWebhook(ctx, await readJson(req));
-    return json({ ok: true });
-  }
-
+  const ctx: orders.Ctx = { db, now: Date.now() };
   const caller = await requireUser(req, env);
   const body = await readJson(req);
   const [, , group = '', arg = '', action = ''] = path.split('/').map(decodeURIComponent);
@@ -98,10 +86,6 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       return json({ admin: caller.admin });
     case '/api/orders':
       return json({ order: await orders.createOrder(ctx, caller, body) });
-    case '/api/payments/prepare':
-      return json(await orders.preparePayment(ctx, caller, body));
-    case '/api/payments/confirm':
-      return json(await orders.confirmOrder(ctx, caller, body));
     case '/api/me/delete':
       await deleteAccount(db, caller);
       return json({ ok: true });
@@ -140,10 +124,8 @@ export default {
     }
   },
 
-  async scheduled(event: { scheduledTime: number }, env: Env): Promise<void> {
+  async scheduled(_event: unknown, env: Env): Promise<void> {
     if (!firebaseWebConfig(env)) return;
-    // 입금 마감은 하루 단위라 한 시간에 한 번만 확인해 무료 읽기 한도를 아낀다.
-    const deposits = new Date(event.scheduledTime).getUTCMinutes() < 5;
-    await orders.sweep({ env, db: new Firestore(env), now: Date.now() }, { deposits });
+    await orders.sweep({ db: new Firestore(env), now: Date.now() });
   },
 };

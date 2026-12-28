@@ -114,8 +114,6 @@ describe('비밀키 확인', () => {
     FIREBASE_WEB_CONFIG: JSON.stringify({ apiKey: 'k', authDomain: 'd', projectId: 'ginie-test', appId: 'i' }),
     FIREBASE_SERVICE_ACCOUNT: JSON.stringify(serviceAccount),
     ADMIN_EMAILS: 'a@pess.cnehs.kr, b@pess.cnehs.kr',
-    TOSS_CLIENT_KEY: 'test_gck_docs_x',
-    TOSS_SECRET_KEY: 'test_gsk_docs_x',
   };
   const check = (patch: Record<string, string>) => checkSecrets({ ...good, ...patch }, 'pess.cnehs.kr');
 
@@ -126,11 +124,7 @@ describe('비밀키 확인', () => {
   });
   it('빠진 것과 잘못된 것을 구분한다', () => {
     expect(check({ ADMIN_EMAILS: '' }).missing).toEqual(['ADMIN_EMAILS']);
-    expect(check({ TOSS_CLIENT_KEY: '', TOSS_SECRET_KEY: '' }).errors).toEqual([]);
     for (const bad of [
-      { TOSS_SECRET_KEY: '' },
-      { TOSS_CLIENT_KEY: 'test_ck_x' },
-      { TOSS_SECRET_KEY: 'live_gsk_x' },
       { FIREBASE_WEB_CONFIG: '{apiKey:1}' },
       { ADMIN_EMAILS: 'a@gmail.com' },
     ])
