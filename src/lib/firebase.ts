@@ -11,11 +11,25 @@ export interface Backend {
 
 let backend: Backend | null = null;
 
+/** 배포 직후처럼 서버가 잠깐 흔들릴 때를 위해 간격을 늘려 가며 다시 시도한다. */
+export async function retry<T>(job: () => Promise<T>, waits = [500, 1500, 4000]): Promise<T> {
+  for (const wait of waits) {
+    try {
+      return await job();
+    } catch {
+      await new Promise((done) => setTimeout(done, wait));
+    }
+  }
+  return job();
+}
+
 /** 서버가 알려 준 설정으로 Firebase를 켠다. 설정 전이면 null. */
 export async function connect(): Promise<Backend | null> {
-  const res = await fetch('/api/config');
-  if (!res.ok) throw new Error('config');
-  const config = (await res.json()) as PublicConfig;
+  const config = await retry(async () => {
+    const res = await fetch('/api/config');
+    if (!res.ok) throw new Error(`config ${res.status}`);
+    return (await res.json()) as PublicConfig;
+  });
   if (!config.firebase) return null;
   const app = initializeApp(config.firebase);
   const auth = getAuth(app);

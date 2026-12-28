@@ -33,7 +33,7 @@ import type {
   UserProfile,
   Wish,
 } from '../../shared/types.ts';
-import { changes, connect, errorMessage, getBackend, post } from './firebase.ts';
+import { changes, connect, errorMessage, getBackend, post, retry } from './firebase.ts';
 import { useUi } from './ui.tsx';
 
 type Status = 'loading' | 'ready' | 'unconfigured' | 'offline';
@@ -170,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     const refresh = () => void load().catch((err) => console.error('목록을 새로 받지 못했습니다', err));
     const onVisible = () => document.visibilityState === 'visible' && Date.now() - last > 20_000 && refresh();
-    load().catch((err) => {
+    retry(load).catch((err) => {
       console.error('목록을 받지 못했습니다', err);
       if (!cancelled) setStatus('offline');
     });
