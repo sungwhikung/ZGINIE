@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 352 365" role="img" aria-labelledby="title desc">
+  <title id="title">GINIE 심볼</title>
+  <desc id="desc">두 개의 물결과 책장을 연상시키는 기하학적 형태로 구성된 GINIE 로고</desc>
+  <g fill="#203EFF">
+    <path d="M82 40H269V113C252 107 241 129 221 143C193 162 176 155 151 132C128 111 110 103 82 126Z"/>
+    <path d="M82 197C108 177 124 182 149 201C174 222 192 231 220 210C241 193 251 174 269 180V325L176 258L82 325Z"/>
+  </g>
+</svg>

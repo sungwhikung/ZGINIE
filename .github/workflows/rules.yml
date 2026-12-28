@@ -1,0 +1,28 @@
+name: Firestore 보안 규칙 게시
+
+# 같은 Firebase를 쓰는 이전 GINIE 사이트는 이 규칙을 게시하는 순간 주문이 막힌다.
+# 그래서 자동으로 돌리지 않고, 새 사이트로 옮길 때 직접 누른다.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '이전 사이트의 주문이 막힙니다. 옮길 준비가 되었으면 "게시"라고 적어 주세요.'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: 게시
+    if: inputs.confirm == '게시' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/deploy-rules.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

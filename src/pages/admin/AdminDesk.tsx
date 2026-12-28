@@ -1,0 +1,157 @@
+import { doc, setDoc, updateDoc } from 'firebase/firestore';
+import type { FormEvent } from 'react';
+import { isValidYmd } from '../../../shared/policy.ts';
+import type { BusinessInfo } from '../../../shared/types.ts';
+import { Empty } from '../../components/Layout.tsx';
+import { errorMessage, getBackend } from '../../lib/firebase.ts';
+import { useStore } from '../../lib/store.tsx';
+import { useUi } from '../../lib/ui.tsx';
+
+export function AdminInquiries() {
+  const { inquiries } = useStore();
+  const { toast } = useUi();
+
+  async function reply(e: FormEvent<HTMLFormElement>, id: string) {
+    e.preventDefault();
+    const text = String(new FormData(e.currentTarget).get('reply')).trim();
+    try {
+      await updateDoc(doc(getBackend().db, `inquiries/${id}`), { reply: text, status: text ? '답변 완료' : '답변 대기' });
+      toast('답변을 저장했습니다.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
+  }
+
+  if (!inquiries) return <p className="loading">불러오는 중</p>;
+  if (!inquiries.length) return <Empty title="들어온 문의가 없습니다" />;
+  const sorted = [...inquiries].sort((a, b) => Number(a.status === '답변 완료') - Number(b.status === '답변 완료'));
+  return (
+    <div className="inquiries">
+      {sorted.map((i) => (
+        <article key={i.id} className="inquiry">
+          <small>
+            {i.status} · {i.category} · {i.userName} · {i.createdAt}
+          </small>
+          <h3>{i.title}</h3>
+          <p>{i.content}</p>
+          <form className="reply-form" onSubmit={(e) => void reply(e, i.id)}>
+            <textarea name="reply" rows={2} maxLength={2000} defaultValue={i.reply} aria-label="답변" placeholder="답변" />
+            <button className="btn btn-primary btn-small">저장</button>
+          </form>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+const BUSINESS_FIELDS: [keyof BusinessInfo, string, string][] = [
+  ['name', '상호', '○○고등학교 사회적협동조합'],
+  ['representative', '대표자', ''],
+  ['bizNumber', '사업자등록번호', '000-00-00000'],
+  ['mailOrderNumber', '통신판매업 신고번호', ''],
+  ['address', '주소', ''],
+  ['phone', '전화번호', ''],
+  ['email', '이메일', ''],
+  ['privacyOfficer', '개인정보 보호책임자', ''],
+];
+
+export function AdminSettings() {
+  const { settings, business, config } = useStore();
+  const { toast } = useUi();
+
+  async function save(path: string, data: Record<string, unknown>) {
+    try {
+      await setDoc(doc(getBackend().db, path), data, { merge: true });
+      toast('저장했습니다.');
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    }
+  }
+
+  function saveShop(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const get = (k: string) => String(f.get(k) ?? '').trim();
+    const closedDates = get('closedDates').split(/[\s,]+/).filter(Boolean);
+    const wrong = closedDates.find((d) => !isValidYmd(d));
+    if (wrong) return toast(`날짜 형식이 맞지 않습니다: ${wrong} (예: 2027-03-02)`, 'error');
+    void save('settings/main', {
+      bankName: get('bankName'),
+      accountNumber: get('accountNumber'),
+      accountHolder: get('accountHolder'),
+      pickupPlace: get('pickupPlace'),
+      pickupTime: get('pickupTime'),
+      closedDates: [...new Set(closedDates)].sort(),
+      cardEnabled: f.get('cardEnabled') === 'on',
+      transferEnabled: f.get('transferEnabled') === 'on',
+    });
+  }
+
+  function saveBusiness(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    void save('settings/business', Object.fromEntries(BUSINESS_FIELDS.map(([k]) => [k, String(f.get(k) ?? '').trim()])));
+  }
+
+  return (
+    <div className="two-col even">
+      <form key={JSON.stringify(settings)} className="panel form" onSubmit={saveShop}>
+        <h2>결제와 수령</h2>
+        <label className="check">
+          <input type="checkbox" name="cardEnabled" defaultChecked={settings.cardEnabled} /> 카드·간편결제 받기
+        </label>
+        <p className="hint">
+          {!config?.tossClientKey
+            ? '토스 키가 아직 없어 온라인 결제가 보이지 않습니다. GitHub 비밀키에 넣어 주세요.'
+            : config.testMode
+              ? '지금은 테스트 키라 실제 돈이 오가지 않습니다.'
+              : '실제 결제가 이루어지는 상태입니다.'}
+        </p>
+        <label className="check">
+          <input type="checkbox" name="transferEnabled" defaultChecked={settings.transferEnabled} /> 계좌입금 받기
+        </label>
+        <div className="form-row">
+          <label>
+            은행
+            <input name="bankName" maxLength={20} defaultValue={settings.bankName} />
+          </label>
+          <label>
+            예금주
+            <input name="accountHolder" maxLength={30} defaultValue={settings.accountHolder} />
+          </label>
+        </div>
+        <label>
+          계좌번호
+          <input name="accountNumber" maxLength={40} defaultValue={settings.accountNumber} />
+        </label>
+        <div className="form-row">
+          <label>
+            수령 장소
+            <input name="pickupPlace" required maxLength={40} defaultValue={settings.pickupPlace} />
+          </label>
+          <label>
+            수령 시간
+            <input name="pickupTime" required maxLength={40} defaultValue={settings.pickupTime} />
+          </label>
+        </div>
+        <label>
+          쉬는 날 (방학, 시험, 공휴일)
+          <textarea name="closedDates" rows={4} placeholder={'2027-03-01\n2027-05-05'} defaultValue={settings.closedDates.join('\n')} />
+        </label>
+        <button className="btn btn-primary">저장</button>
+      </form>
+
+      <form key={JSON.stringify(business)} className="panel form" onSubmit={saveBusiness}>
+        <h2>판매자 정보</h2>
+        <p className="hint">화면 맨 아래에 누구나 볼 수 있게 표시됩니다. 온라인으로 물건을 팔 때 법으로 공개해야 하고, 토스 심사에서도 확인합니다.</p>
+        {BUSINESS_FIELDS.map(([key, label, placeholder]) => (
+          <label key={key}>
+            {label}
+            <input name={key} maxLength={120} placeholder={placeholder} defaultValue={business[key]} />
+          </label>
+        ))}
+        <button className="btn btn-primary">저장</button>
+      </form>
+    </div>
+  );
+}

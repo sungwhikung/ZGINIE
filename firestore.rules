@@ -1,0 +1,106 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ---- 누구인지 ----
+    function email() {
+      return request.auth.token.email;
+    }
+    function student() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && email().matches('.*@pess[.]cnehs[.]kr$');
+    }
+    // 관리자 목록은 서버가 ADMIN_EMAILS 비밀키에서 옮겨 적는다. 브라우저에서는 읽거나 쓸 수 없다.
+    function admin() {
+      return student()
+        && email() in get(/databases/$(database)/documents/system/access).data.admins;
+    }
+
+    match /system/{doc} {
+      allow read, write: if false;
+    }
+
+    // ---- 누구나 보는 것 ----
+    match /books/{id} {
+      function orderId(data) {
+        return data.get('orderId', '');
+      }
+      // 주문이 잡고 있는 책은 서버만 상태를 바꾼다.
+      function held() {
+        return orderId(resource.data) != '' && resource.data.status != '판매중';
+      }
+      allow read: if true;
+      allow create: if admin() && orderId(request.resource.data) == '';
+      allow update: if admin()
+        && orderId(request.resource.data) == orderId(resource.data)
+        && (request.resource.data.status == resource.data.status || !held());
+      allow delete: if admin() && !(held() && resource.data.status == '예약중');
+    }
+    match /bookPhotos/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
+    match /banners/{id} {
+      allow read: if true;
+      allow write: if admin();
+    }
+    match /articles/{id} {
+      allow read: if true;
+      allow create, delete: if admin();
+      allow update: if admin() && request.resource.data.get('likes', 0) == resource.data.get('likes', 0);
+    }
+
+    // ---- 가게 설정 ----
+    match /settings/business {
+      allow read: if true;
+      allow write: if admin();
+    }
+    match /settings/{doc} {
+      allow read: if student();
+      allow write: if admin();
+    }
+
+    // ---- 내 것만 ----
+    match /users/{userEmail} {
+      function mine() {
+        return student() && email() == userEmail;
+      }
+      function validProfile(changed) {
+        return changed.hasOnly(['email', 'displayName', 'gradeClass', 'studentId', 'cart', 'agreedAt', 'coverTheme', 'avatar'])
+          && request.resource.data.email == userEmail
+          && request.resource.data.displayName is string && request.resource.data.displayName.size() <= 20
+          && request.resource.data.gradeClass is string && request.resource.data.gradeClass.size() <= 20
+          && request.resource.data.studentId is string && request.resource.data.studentId.size() <= 10
+          && request.resource.data.cart is list && request.resource.data.cart.size() <= 50;
+      }
+      allow get: if mine() || admin();
+      allow create: if mine() && validProfile(request.resource.data.keys());
+      allow update: if mine() && validProfile(request.resource.data.diff(resource.data).affectedKeys());
+    }
+    match /restrictions/{userEmail} {
+      allow read: if admin();
+      allow get: if student() && email() == userEmail;
+    }
+    match /orders/{id} {
+      // 주문은 서버만 만들고 바꾼다. 금액과 상태를 브라우저에서 조작할 수 없다.
+      allow read: if student() && (resource.data.buyerEmail == email() || admin());
+    }
+    match /inquiries/{id} {
+      allow read: if student() && (resource.data.userEmail == email() || admin());
+      allow create: if student()
+        && request.resource.data.keys().hasOnly(['id', 'userEmail', 'userName', 'category', 'title', 'content', 'status', 'reply', 'createdAt', 'createdAtMs'])
+        && request.resource.data.userEmail == email()
+        && request.resource.data.status == '답변 대기'
+        && request.resource.data.reply == ''
+        && request.resource.data.userName is string && request.resource.data.userName.size() <= 40
+        && request.resource.data.category is string && request.resource.data.category.size() <= 20
+        && request.resource.data.title is string && request.resource.data.title.size() <= 80
+        && request.resource.data.content is string && request.resource.data.content.size() <= 2000
+        && request.resource.data.createdAtMs is int;
+      allow update: if admin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reply', 'status']);
+      allow delete: if admin();
+    }
+  }
+}
