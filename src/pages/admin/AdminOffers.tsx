@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { OFFER_LABEL, todayKst, won } from '../../../shared/policy.ts';
+import { OFFER_LABEL, matchesBook, todayKst, won } from '../../../shared/policy.ts';
 import type { Offer } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
 import { errorMessage, post } from '../../lib/firebase.ts';
@@ -10,6 +10,7 @@ export function AdminOffers() {
   const { toast } = useUi();
   const [closed, setClosed] = useState(false);
   const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [wanted, setWanted] = useState<{ q: string; count: number }[]>([]);
 
   const load = useCallback(
@@ -17,7 +18,7 @@ export function AdminOffers() {
       post<{ offers: Offer[] }>('offers/list', { closed }).then(
         (r) => setOffers(r.offers),
         (err: unknown) => {
-          setOffers([]);
+          setFailed(true);
           toast(errorMessage(err), 'error');
         },
       ),
@@ -25,6 +26,7 @@ export function AdminOffers() {
   );
   useEffect(() => {
     setOffers(null);
+    setFailed(false);
     void load();
   }, [load]);
   useEffect(() => {
@@ -33,6 +35,9 @@ export function AdminOffers() {
       () => {},
     );
   }, []);
+
+  /** 한 학생이 비슷한 말을 여러 번 적었을 수 있어, 더하지 않고 가장 많은 것만 센다. */
+  const seekers = (o: Offer) => Math.max(0, ...wanted.filter((w) => matchesBook(o, w.q)).map((w) => w.count));
 
   return (
     <>
@@ -44,12 +49,16 @@ export function AdminOffers() {
           끝난 신청
         </button>
       </div>
-      {!offers ? (
+      {!offers && failed ? (
+        <Empty title="신청을 불러오지 못했습니다">
+          <p>신청은 그대로 있습니다. 잠시 후 다시 열어 주세요.</p>
+        </Empty>
+      ) : !offers ? (
         <p className="loading">불러오는 중</p>
       ) : offers.length ? (
         <div className="admin-list">
           {offers.map((o) => (
-            <OfferRow key={o.id} offer={o} onChange={load} />
+            <OfferRow key={o.id} offer={o} seekers={seekers(o)} onChange={load} />
           ))}
         </div>
       ) : (
@@ -71,7 +80,7 @@ export function AdminOffers() {
   );
 }
 
-function OfferRow({ offer: o, onChange }: { offer: Offer; onChange: () => Promise<void> }) {
+function OfferRow({ offer: o, seekers, onChange }: { offer: Offer; seekers: number; onChange: () => Promise<void> }) {
   const { toast, confirm } = useUi();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -128,6 +137,11 @@ function OfferRow({ offer: o, onChange }: { offer: Offer; onChange: () => Promis
           {o.author && ` · ${o.author}`}
         </p>
         <p>{o.condition}</p>
+        {seekers > 0 && ['waiting', 'accepted'].includes(o.status) && (
+          <p>
+            <mark>학생 {seekers}명 이상이 찾는 책입니다</mark>
+          </p>
+        )}
         <small>
           {o.studentId} {o.userName} · {o.userEmail}
         </small>

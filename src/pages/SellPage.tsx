@@ -25,12 +25,13 @@ export function SellPage() {
 function Sell() {
   const { toast } = useUi();
   const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const load = useCallback(
     () =>
       post<{ offers: Offer[] }>('offers/mine').then(
         (r) => setOffers(r.offers),
         (err: unknown) => {
-          setOffers((prev) => prev ?? []);
+          setFailed(true);
           toast(errorMessage(err), 'error');
         },
       ),
@@ -42,7 +43,12 @@ function Sell() {
     <div className="two-col">
       <OfferForm onSent={load} />
       <div className="inquiries">
-        {!offers && <p className="loading">불러오는 중</p>}
+        {!offers && !failed && <p className="loading">불러오는 중</p>}
+        {!offers && failed && (
+          <Empty title="보낸 신청을 불러오지 못했습니다">
+            <p>신청은 그대로 있습니다. 잠시 후 다시 열어 주세요.</p>
+          </Empty>
+        )}
         {offers?.length === 0 && <Empty title="보낸 신청이 없습니다" />}
         {offers?.map((o) => (
           <MyOffer key={o.id} offer={o} onChange={load} />
