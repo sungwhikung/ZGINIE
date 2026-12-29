@@ -23,7 +23,7 @@ export function HomePage() {
     <>
       <Today />
       <Hero books={onSale} />
-      <div className="wrap home-note">
+      <div className="wrap home-note" hidden={!onSale.length}>
         <ClosedNote />
       </div>
       {banners.length > 0 && <Banners banners={banners} />}

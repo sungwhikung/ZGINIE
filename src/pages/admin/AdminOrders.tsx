@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { STATUS_LABEL, depositDeadline, koreanDate, todayKst, won } from '../../../shared/policy.ts';
 import type { Order, OrderLog, Restriction } from '../../../shared/types.ts';
-import { Empty } from '../../components/Layout.tsx';
+import { Empty, Waiting } from '../../components/Layout.tsx';
 import { errorMessage, getBackend, post } from '../../lib/firebase.ts';
 import { useStore } from '../../lib/store.tsx';
 import { Modal, useUi } from '../../lib/ui.tsx';
@@ -29,7 +29,7 @@ export function AdminOrders() {
   const { orders } = useStore();
   const [filter, setFilter] = useState('todo');
   const [q, setQ] = useState('');
-  if (!orders) return <p className="loading">불러오는 중</p>;
+  if (!orders) return <Waiting />;
 
   const today = todayKst(Date.now());
   const needle = q.trim().toLowerCase();
@@ -51,7 +51,7 @@ export function AdminOrders() {
           ))}
         </div>
         <Link className="btn btn-line btn-small" to="/admin/pickup">
-          수령 명단 인쇄
+          수령 명단
         </Link>
         <label className="search">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름, 학번, 주문번호, 책" aria-label="주문 검색" />

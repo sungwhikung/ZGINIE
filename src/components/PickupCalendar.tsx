@@ -6,6 +6,8 @@ export function PickupCalendar(props: {
   closedDates: string[];
   value: string;
   onChange: (ymd: string) => void;
+  /** 며칠 뒤부터 고를 수 있는지. 비우면 새 주문 기준 */
+  leadDays?: number;
 }) {
   const now = Date.now();
   const today = todayKst(now);
@@ -43,7 +45,7 @@ export function PickupCalendar(props: {
           </span>
         ))}
         {days.map((ymd, i) => {
-          const ok = isPickupDay(ymd, props.closedDates, now);
+          const ok = isPickupDay(ymd, props.closedDates, now, props.leadDays);
           return (
             <button
               key={ymd}

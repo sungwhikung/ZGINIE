@@ -2,6 +2,7 @@ import {
   DEFAULT_SETTINGS,
   MAX_BOOKS_PER_ORDER,
   MAX_UNPAID_BOOKS,
+  PAID_LEAD_DAYS,
   addDays,
   canSelfRefund,
   depositExpiresAt,
@@ -199,6 +200,25 @@ export async function cancelByBuyer(ctx: Ctx, caller: Caller, rawId: string, bod
     });
     log(tx, ctx, id, 'refund_requested', '학생');
     return { ...order, status: 'refund_requested' };
+  });
+}
+
+/** 입금을 확인한 주문은 수령일 전날까지 학생이 날짜를 바꿀 수 있다. */
+export async function rescheduleByBuyer(ctx: Ctx, caller: Caller, rawId: string, body: Record<string, unknown>): Promise<Order> {
+  const id = assertOrderId(rawId);
+  return ctx.db.transaction(async (tx) => {
+    const order = await loadOrder(tx, id);
+    assertOwner(order, caller);
+    if (order.status !== 'paid') throw new ApiError(409, 'bad_state', '입금이 확인된 주문만 날짜를 바꿀 수 있습니다.');
+    if (!canSelfRefund(order.pickupDate, ctx.now))
+      throw new ApiError(409, 'too_late', '수령일부터는 직접 바꿀 수 없습니다. 1:1 문의로 알려 주세요.');
+    const settings: ShopSettings = { ...DEFAULT_SETTINGS, ...((await tx.get('settings/main'))?.data as Partial<ShopSettings>) };
+    const date = body.pickupDate;
+    if (!isValidYmd(date) || !isPickupDay(date, settings.closedDates, ctx.now, PAID_LEAD_DAYS))
+      throw new ApiError(400, 'bad_pickup', '선택한 날짜에는 수령할 수 없습니다. 다른 날짜를 골라 주세요.');
+    setOrder(tx, ctx, id, { pickupDate: date });
+    log(tx, ctx, id, 'reschedule', '학생');
+    return { ...order, pickupDate: date };
   });
 }
 

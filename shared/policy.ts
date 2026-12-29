@@ -11,6 +11,8 @@ export const MAX_OPEN_OFFERS = 5;
 export const DEPOSIT_DEADLINE_DAYS = 3;
 export const MAX_PICKUP_DAYS_AHEAD = 60;
 const MIN_LEAD_DAYS = DEPOSIT_DEADLINE_DAYS + 1;
+/** 이미 입금한 주문은 내일부터 받을 수 있다. */
+export const PAID_LEAD_DAYS = 1;
 
 export const DEFAULT_SETTINGS: ShopSettings = {
   bankName: '',
@@ -82,12 +84,12 @@ export function startOfDayKst(ymd: string): number {
   return Date.parse(`${ymd}T00:00:00Z`) - KST;
 }
 
-export function isPickupDay(ymd: string, closedDates: string[], now: number): boolean {
+export function isPickupDay(ymd: string, closedDates: string[], now: number, leadDays = MIN_LEAD_DAYS): boolean {
   if (!isValidYmd(ymd)) return false;
   const day = weekday(ymd);
   if (day === 0 || day === 6 || closedDates.includes(ymd)) return false;
   const today = todayKst(now);
-  return ymd >= addDays(today, MIN_LEAD_DAYS) && ymd <= addDays(today, MAX_PICKUP_DAYS_AHEAD);
+  return ymd >= addDays(today, leadDays) && ymd <= addDays(today, MAX_PICKUP_DAYS_AHEAD);
 }
 
 export function firstPickupDay(closedDates: string[], now: number): string {

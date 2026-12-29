@@ -148,6 +148,20 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
+/** 내 정보를 기다리는 동안, 또는 받지 못했을 때. 실패를 ‘내역 없음’으로 보여 주지 않는다. */
+export function Waiting() {
+  const { loadFailed } = useStore();
+  if (!loadFailed) return <p className="loading">불러오는 중</p>;
+  return (
+    <Empty title="내역을 불러오지 못했습니다">
+      <p>주문과 문의는 그대로 있습니다. 잠시 후 다시 열어 주세요.</p>
+      <button className="btn btn-primary" onClick={() => location.reload()}>
+        다시 열기
+      </button>
+    </Empty>
+  );
+}
+
 /** 로그인해야 볼 수 있는 화면을 감싼다. */
 export function LoginGate({ children, reason }: { children: ReactNode; reason: string }) {
   const { user, profile } = useStore();

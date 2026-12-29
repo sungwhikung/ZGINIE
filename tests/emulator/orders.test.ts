@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { addDays, firstPickupDay, todayKst } from '../../shared/policy.ts';
+import { addDays, firstPickupDay, todayKst, weekday } from '../../shared/policy.ts';
 import { sweep } from '../../worker/orders.ts';
 import { ADMIN, OTHER, STUDENT, call, clear, db, env, read, write } from './harness.ts';
 
@@ -240,5 +240,31 @@ describe('잘못 누른 것 되돌리기', () => {
     const { id } = (await order()).body.order;
     await admin(id, 'confirm_deposit');
     expect((await admin(id, 'undo_deposit', STUDENT)).status).toBe(403);
+  });
+});
+
+describe('학생이 받는 날 바꾸기', () => {
+  const tomorrow = addDays(todayKst(Date.now()), 1);
+  const move = (id: string, pickupDate: string, email = STUDENT) => call(`orders/${id}/reschedule`, { pickupDate }, email);
+  const other = firstPickupDay([pickupDay], Date.now());
+
+  it('입금이 확인된 뒤에는 바꿀 수 있고, 남의 주문은 바꿀 수 없다', async () => {
+    const { id } = (await order()).body.order;
+    expect((await move(id, other)).body.error.code).toBe('bad_state');
+    await call(`orders/${id}/admin`, { action: 'confirm_deposit' }, ADMIN);
+    expect((await move(id, other, OTHER)).status).toBe(404);
+    expect((await move(id, other)).status).toBe(200);
+    expect((await read(`orders/${id}`))?.pickupDate).toBe(other);
+  });
+
+  it('쉬는 날, 지난 날, 주말, 수령일 당일에는 바꾸지 못한다', async () => {
+    const { id } = (await order()).body.order;
+    await call(`orders/${id}/admin`, { action: 'confirm_deposit' }, ADMIN);
+    await write('settings/main', { closedDates: [other] });
+    let sunday = tomorrow;
+    while (weekday(sunday) !== 0) sunday = addDays(sunday, 1);
+    for (const day of [other, todayKst(Date.now()), sunday, '2020-01-01', 'x']) expect((await move(id, day)).body.error.code).toBe('bad_pickup');
+    await write(`orders/${id}`, { pickupDate: todayKst(Date.now()) });
+    expect((await move(id, pickupDay)).body.error.code).toBe('too_late');
   });
 });

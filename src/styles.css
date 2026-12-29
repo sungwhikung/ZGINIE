@@ -88,7 +88,7 @@ mark { background: var(--marker); color: inherit; }
 .setup ul { display: grid; gap: 12px; margin-top: 16px; }
 .setup li { display: grid; gap: 2px; }
 .setup li a { justify-self: start; font-weight: 600; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
-.setup .done { opacity: 0.6; }
+.setup .done strong { font-weight: 500; color: var(--ink-2); text-decoration: line-through; }
 .text-btn:disabled { opacity: 0.4; }
 .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; }
 .icon-btn:hover { background: var(--mist); }
@@ -302,7 +302,7 @@ dt { color: var(--ink-2); white-space: nowrap; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; font-variant-numeric: tabular-nums; }
 .calendar-dow { padding: 6px 0; font-size: 0.8125rem; color: var(--ink-2); }
 .calendar-grid button { min-height: 44px; border-radius: 8px; font-weight: 600; background: var(--blue-wash); color: var(--blue-deep); }
-.calendar-grid button:hover:enabled { background: #dbe1ff; }
+.calendar-grid button:hover:enabled:not([aria-pressed='true']) { background: #dbe1ff; }
 .calendar-grid button:disabled { background: none; color: #969bb1; font-weight: 400; }
 .calendar-grid button[aria-pressed='true'] { background: var(--blue); color: #fff; }
 
@@ -446,12 +446,14 @@ dt { color: var(--ink-2); white-space: nowrap; }
 .table { width: 100%; border-collapse: collapse; font-size: 0.9375rem; }
 .table th, .table td { padding: 12px 10px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 .table th { font-size: 0.8125rem; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-.table td:nth-child(-n + 2) { white-space: nowrap; }
+.table td:nth-child(-n + 3) { white-space: nowrap; }
 .table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tick { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 4px; font-weight: 700; line-height: 1; }
 .pickup-list .hint { margin-bottom: 16px; }
 
+.only-print { display: none; }
 @media print {
+  .only-print { display: inline-grid; }
   .top, .foot, .tabbar, .tabs, .page-head, .no-print, .toast-area { display: none !important; }
   .page { padding: 0; }
   body { padding: 0; }

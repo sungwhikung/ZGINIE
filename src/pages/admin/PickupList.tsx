@@ -1,14 +1,32 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { koreanDate, todayKst, won } from '../../../shared/policy.ts';
-import { Empty } from '../../components/Layout.tsx';
+import { Empty, Waiting } from '../../components/Layout.tsx';
+import { errorMessage, post } from '../../lib/firebase.ts';
 import { useStore } from '../../lib/store.tsx';
+import { useUi } from '../../lib/ui.tsx';
 
 /** 책을 나눠 줄 때 들고 볼 수 있는 하루치 명단 */
 export function PickupList() {
   const { orders, settings } = useStore();
+  const { toast } = useUi();
   const [date, setDate] = useState(todayKst(Date.now()));
-  if (!orders) return <p className="loading">불러오는 중</p>;
+  const [busy, setBusy] = useState('');
+
+  /** 줄 선 학생을 빨리 보내야 하니 다시 묻지 않는다. 잘못 누르면 바로 되돌릴 수 있다. */
+  async function mark(id: string, action: 'picked_up' | 'undo_pickup', done: string) {
+    setBusy(id);
+    try {
+      await post(`orders/${id}/admin`, { action });
+      toast(done);
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  if (!orders) return <Waiting />;
   const list = orders
     .filter((o) => o.pickupDate === date && (o.status === 'paid' || o.status === 'picked_up'))
     .sort((a, b) => a.studentId.localeCompare(b.studentId, 'ko', { numeric: true }));
@@ -31,6 +49,7 @@ export function PickupList() {
       </div>
       <h2>
         {koreanDate(date)} 수령 명단 {list.length}건
+        {list.length > 0 && <span className="no-print">, 남은 {list.filter((o) => o.status === 'paid').length}건</span>}
       </h2>
       <p className="hint">
         {settings.pickupPlace}, {settings.pickupTime}
@@ -51,7 +70,24 @@ export function PickupList() {
               {list.map((o) => (
                 <tr key={o.id}>
                   <td>
-                    <span className="tick">{o.status === 'picked_up' ? '✓' : ''}</span>
+                    <span className="tick only-print">{o.status === 'picked_up' ? '✓' : ''}</span>
+                    {o.status === 'paid' ? (
+                      <button
+                        className="btn btn-primary btn-small no-print"
+                        disabled={!!busy}
+                        onClick={() => void mark(o.id, 'picked_up', `${o.studentId} ${o.buyerName} 학생에게 건넸습니다.`)}
+                      >
+                        건넸어요
+                      </button>
+                    ) : (
+                      <button
+                        className="text-btn no-print"
+                        disabled={!!busy}
+                        onClick={() => void mark(o.id, 'undo_pickup', '되돌렸습니다.')}
+                      >
+                        ✓ 되돌리기
+                      </button>
+                    )}
                   </td>
                   <td>{o.studentId}</td>
                   <td>{o.buyerName}</td>

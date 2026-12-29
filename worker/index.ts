@@ -1,5 +1,5 @@
 import type { PublicConfig } from '../shared/types.ts';
-import { won } from '../shared/policy.ts';
+import { koreanDate, won } from '../shared/policy.ts';
 import { requireAdmin, requireUser, type Caller } from './auth.ts';
 import { CATALOG_PATH, catalogChanged, catalogFetch } from './catalog.ts';
 import { adminEmails, firebaseWebConfig, type Env } from './env.ts';
@@ -178,6 +178,11 @@ async function route(path: string, { env, db, ctx, caller, body, now, tell }: Ca
     case 'orders/deposit': {
       const order = await orders.notifyDeposit(ctx, caller, arg);
       if (order) tell(`입금했다고 알려 왔습니다: ${won(order.total)}. 통장을 확인해 주세요.`);
+      return OK;
+    }
+    case 'orders/reschedule': {
+      const order = await orders.rescheduleByBuyer(ctx, caller, arg, body);
+      tell(`수령일 변경: ${order.items.length}권, ${koreanDate(order.pickupDate)}`);
       return OK;
     }
     case 'orders/admin':

@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { STATUS_LABEL, calendarUrl, canSelfRefund, depositDeadline, koreanDate, matchesBook, todayKst, won } from '../../shared/policy.ts';
+import { PAID_LEAD_DAYS, STATUS_LABEL, calendarUrl, canSelfRefund, depositDeadline, koreanDate, matchesBook, todayKst, won } from '../../shared/policy.ts';
 import type { Order } from '../../shared/types.ts';
 import { BankBox } from '../components/BankBox.tsx';
 import { BookCard, Cover } from '../components/Book.tsx';
-import { Empty, LoginGate, PageHead } from '../components/Layout.tsx';
+import { PickupCalendar } from '../components/PickupCalendar.tsx';
+import { Empty, LoginGate, PageHead, Waiting } from '../components/Layout.tsx';
 import { errorMessage, post } from '../lib/firebase.ts';
 import { markRepliesSeen } from '../lib/seen.ts';
 import { useStore } from '../lib/store.tsx';
@@ -34,7 +35,7 @@ function Orders() {
   const { orders, user, restriction } = useStore();
   const email = user?.email?.toLowerCase();
   const mine = orders?.filter((o) => o.buyerEmail === email);
-  if (!mine) return <p className="loading">불러오는 중</p>;
+  if (!mine) return <Waiting />;
   return (
     <>
       {restriction && restriction.blockedUntilMs > Date.now() && (
@@ -75,10 +76,12 @@ function orderMessage(o: Order): string {
 }
 
 function OrderCard({ order: o }: { order: Order }) {
-  const { books } = useStore();
+  const { books, settings } = useStore();
   const { toast, confirm } = useUi();
   const [busy, setBusy] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [newDate, setNewDate] = useState(o.pickupDate);
 
   async function run(path: string, body: Record<string, unknown>, done: string) {
     setBusy(true);
@@ -86,6 +89,7 @@ function OrderCard({ order: o }: { order: Order }) {
       await post(`orders/${o.id}/${path}`, body);
       toast(done);
       setRefundOpen(false);
+      setDateOpen(false);
     } catch (err) {
       toast(errorMessage(err), 'error');
     } finally {
@@ -152,6 +156,11 @@ function OrderCard({ order: o }: { order: Order }) {
             {sentMoney ? '취소하고 환불받기' : '주문 취소'}
           </button>
         )}
+        {o.status === 'paid' && canSelfRefund(o.pickupDate, Date.now()) && (
+          <button className="btn btn-line btn-small" disabled={busy} onClick={() => (setNewDate(o.pickupDate), setDateOpen(true))}>
+            받는 날 바꾸기
+          </button>
+        )}
         {(o.status === 'paid' || o.status === 'awaiting_deposit') && o.pickupDate >= todayKst(Date.now()) && (
           <a className="btn btn-line btn-small" href={calendarUrl(o)} target="_blank" rel="noreferrer">
             캘린더에 넣기
@@ -164,6 +173,16 @@ function OrderCard({ order: o }: { order: Order }) {
         )}
       </div>
 
+      <Modal open={dateOpen} onClose={() => setDateOpen(false)} title="받는 날 바꾸기" narrow>
+        <PickupCalendar closedDates={settings.closedDates} value={newDate} onChange={setNewDate} leadDays={PAID_LEAD_DAYS} />
+        <button
+          className="btn btn-primary btn-wide"
+          disabled={busy || newDate === o.pickupDate}
+          onClick={() => void run('reschedule', { pickupDate: newDate }, `${koreanDate(newDate)}로 바꿨습니다.`)}
+        >
+          {newDate === o.pickupDate ? '새 날짜를 골라 주세요' : `${koreanDate(newDate)}로 바꾸기`}
+        </button>
+      </Modal>
       <Modal open={refundOpen} onClose={() => setRefundOpen(false)} title="환불받을 계좌" narrow>
         <form
           className="form"
@@ -236,7 +255,7 @@ function Inquiries() {
         </button>
       </form>
       <div className="inquiries">
-        {mine.length === 0 && <Empty title="보낸 문의가 없습니다" />}
+        {!inquiries ? <Waiting /> : mine.length === 0 && <Empty title="보낸 문의가 없습니다" />}
         {mine.map((i) => (
           <article key={i.id} className="inquiry">
             <small>

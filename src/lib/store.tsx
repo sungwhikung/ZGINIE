@@ -62,6 +62,8 @@ interface Store {
   business: BusinessInfo;
   orders: Order[] | null;
   inquiries: Inquiry[] | null;
+  /** 주문이나 문의를 받지 못했다. */
+  loadFailed: boolean;
   restriction: Restriction | null;
   wishes: Wish[];
   /** 동아리가 가져와 달라고 답한 내 책 신청 수 */
@@ -93,13 +95,13 @@ const CATALOG_POLL_MS = 120_000;
 
 const byNewest = <T extends { createdAt?: number }>(a: T, b: T) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0);
 
-function listen<T>(q: Query<DocumentData>, set: (rows: T[]) => void): () => void {
+function listen<T>(q: Query<DocumentData>, set: (rows: T[]) => void, failed: () => void): () => void {
   return onSnapshot(
     q,
     (snap) => set(snap.docs.map((d) => ({ ...d.data(), id: d.id }) as T)),
     (err) => {
       console.error('구독 실패', err);
-      set([]);
+      failed();
     },
   );
 }
@@ -124,6 +126,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [business, setBusiness] = useState<BusinessInfo>(EMPTY_BUSINESS);
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [inquiries, setInquiries] = useState<Inquiry[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [restriction, setRestriction] = useState<Restriction | null>(null);
 
   // 서버 연결, 누구나 보는 데이터
@@ -253,6 +256,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setOrders(null);
     setInquiries(null);
+    setLoadFailed(false);
+    const failed = () => setLoadFailed(true);
     if (!uid) return;
     const { db } = getBackend();
     const recent = (name: string, n: number) => query(collection(db, name), orderBy('createdAtMs', 'desc'), limit(n));
@@ -272,9 +277,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (parts.some((p) => !p)) return;
           const byId = new Map(parts.flatMap((p) => p!).map((r) => [r.id, normalizeOrder(r.id, r)]));
           setOrders([...byId.values()].sort(newest));
-        }),
+        }, failed),
       ),
-      listen<Inquiry>(admin ? recent('inquiries', 200) : mine('inquiries', 'userEmail'), (rows) => setInquiries(rows.sort(newest))),
+      listen<Inquiry>(admin ? recent('inquiries', 200) : mine('inquiries', 'userEmail'), (rows) => setInquiries(rows.sort(newest)), failed),
     ];
     return () => stops.forEach((stop) => stop());
   }, [uid, email, admin]);
@@ -372,6 +377,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     business,
     orders,
     inquiries,
+    loadFailed,
     restriction,
     wishes,
     acceptedOffers,

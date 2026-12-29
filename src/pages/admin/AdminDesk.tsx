@@ -2,7 +2,7 @@ import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { useState, type FormEvent } from 'react';
 import { isValidYmd, todayKst } from '../../../shared/policy.ts';
 import type { BusinessInfo } from '../../../shared/types.ts';
-import { Empty } from '../../components/Layout.tsx';
+import { Empty, Waiting } from '../../components/Layout.tsx';
 import { makeBackup, restoreBackup } from '../../lib/backup.ts';
 import { errorMessage, getBackend, post, publish } from '../../lib/firebase.ts';
 import { useStore } from '../../lib/store.tsx';
@@ -23,7 +23,7 @@ export function AdminInquiries() {
     }
   }
 
-  if (!inquiries) return <p className="loading">불러오는 중</p>;
+  if (!inquiries) return <Waiting />;
   if (!inquiries.length) return <Empty title="들어온 문의가 없습니다" />;
   const sorted = [...inquiries].sort((a, b) => Number(a.status === '답변 완료') - Number(b.status === '답변 완료'));
   return (
