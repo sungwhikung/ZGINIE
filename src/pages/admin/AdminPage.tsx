@@ -6,6 +6,7 @@ import { AdminBooks } from './AdminBooks.tsx';
 import { AdminOrders, needsAction } from './AdminOrders.tsx';
 import { AdminOffers } from './AdminOffers.tsx';
 import { AdminSales } from './AdminSales.tsx';
+import { SetupGuide } from './SetupGuide.tsx';
 import { PickupList } from './PickupList.tsx';
 import { AdminInquiries, AdminSettings } from './AdminDesk.tsx';
 
@@ -78,7 +79,10 @@ function Admin() {
       ) : tab === 'settings' ? (
         <AdminSettings />
       ) : (
-        <AdminOrders />
+        <>
+          <SetupGuide />
+          <AdminOrders />
+        </>
       )}
     </>
   );

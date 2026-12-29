@@ -1,4 +1,4 @@
-import type { Book, OfferStatus, Order, OrderStatus, ShopSettings } from './types.ts';
+import type { Book, OfferStatus, Order, OrderStatus, ShopInfo, ShopSettings } from './types.ts';
 
 export const SUBJECTS = ['국어', '수학', '영어', '과학', '사회/역사', '문학/교양'] as const;
 export const GRADES = ['최상', '상', '중'] as const;
@@ -21,6 +21,12 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   closedDates: [],
   transferEnabled: true,
 };
+
+/** 계좌번호가 없거나 관리자가 꺼 두었으면 주문을 받지 않는다. */
+export function shopInfo(saved: Partial<ShopSettings>): ShopInfo {
+  const s = { ...DEFAULT_SETTINGS, ...saved };
+  return { pickupPlace: s.pickupPlace, pickupTime: s.pickupTime, open: s.transferEnabled && !!s.accountNumber };
+}
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   awaiting_deposit: '입금 대기',
@@ -180,6 +186,25 @@ export function won(n: number): string {
 export function discountRate(book: Pick<Book, 'price' | 'originalPrice'>): number {
   const { price, originalPrice } = book;
   return originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
+}
+
+/** 오늘과 내일은 말로, 그 밖에는 날짜로 */
+export function nearDate(ymd: string, now: number): string {
+  const today = todayKst(now);
+  return ymd === today ? '오늘' : ymd === addDays(today, 1) ? '내일' : koreanDate(ymd);
+}
+
+/** 구글 캘린더에 하루 일정으로 넣는 주소. 학교 계정에 그대로 저장된다. */
+export function calendarUrl(order: Pick<Order, 'pickupDate' | 'pickupPlace' | 'items' | 'id'>): string {
+  const day = (ymd: string) => ymd.replace(/-/g, '');
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: 'GINIE 책 받는 날',
+    dates: `${day(order.pickupDate)}/${day(addDays(order.pickupDate, 1))}`,
+    location: order.pickupPlace,
+    details: `${order.items.map((i) => i.title).join(', ')}\n주문번호 ${order.id}`,
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
 }
 
 export function koreanDate(ymd: string): string {

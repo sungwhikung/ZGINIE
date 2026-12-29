@@ -117,9 +117,14 @@ const OK = { ok: true };
 
 async function route(path: string, { env, db, ctx, caller, body, now, tell }: Call): Promise<unknown> {
   switch (path) {
-    case '/api/session':
+    case '/api/session': {
       await syncAdmins(env, db);
-      return { admin: caller.admin, wishes: await students.getWishes(db, caller.email) };
+      const [wishes, acceptedOffers] = await Promise.all([
+        students.getWishes(db, caller.email),
+        students.countAccepted(db, caller.email),
+      ]);
+      return { admin: caller.admin, wishes, acceptedOffers };
+    }
     case '/api/me/delete':
       await deleteAccount(db, caller);
       return OK;
@@ -177,8 +182,11 @@ async function route(path: string, { env, db, ctx, caller, body, now, tell }: Ca
     }
     case 'orders/admin':
       requireAdmin(caller);
-      await orders.adminAction(ctx, arg, body);
+      await orders.adminAction(ctx, caller, arg, body);
       return OK;
+    case 'orders/logs':
+      requireAdmin(caller);
+      return { logs: await orders.orderLogs(db, arg) };
     case 'offers/photos':
       return { photos: await students.offerPhotos(db, caller, arg) };
     case 'offers/action':

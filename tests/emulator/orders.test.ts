@@ -189,3 +189,56 @@ describe('기타', () => {
     expect(body).not.toContain(ADMIN);
   });
 });
+
+describe('잘못 누른 것 되돌리기', () => {
+  const admin = (id: string, action: string, email = ADMIN) => call(`orders/${id}/admin`, { action }, email);
+
+  it('입금 확인을 되돌리면 예약으로 돌아가고, 마감이 지났어도 바로 취소되지 않는다', async () => {
+    const { id } = (await order()).body.order;
+    await admin(id, 'confirm_deposit');
+    await age(id, { expiresAtMs: 1 });
+    expect((await admin(id, 'undo_deposit')).status).toBe(200);
+    expect([await status(id), await book('a')]).toEqual(['awaiting_deposit', '예약중']);
+    expect((await read(`orders/${id}`))?.paidAtMs).toBeUndefined();
+    await cron();
+    expect(await status(id)).toBe('awaiting_deposit');
+  });
+
+  it('수령 완료를 되돌리면 환불하거나 다시 건넬 수 있다', async () => {
+    const { id } = (await order(['a', 'b'])).body.order;
+    await admin(id, 'confirm_deposit');
+    await admin(id, 'picked_up');
+    expect((await admin(id, 'undo_pickup')).status).toBe(200);
+    expect(await status(id)).toBe('paid');
+    await admin(id, 'refund');
+    expect([await book('a'), await book('b')]).toEqual(['판매중', '판매중']);
+  });
+
+  it('그사이 책을 다시 팔고 있으면 되돌리지 않는다', async () => {
+    const { id } = (await order()).body.order;
+    await admin(id, 'confirm_deposit');
+    await admin(id, 'picked_up');
+    await write('books/a', { status: '판매중' });
+    expect((await admin(id, 'undo_pickup')).status).toBe(409);
+    expect([await status(id), await book('a')]).toEqual(['picked_up', '판매중']);
+  });
+
+  it('누가 처리했는지 남기고, 관리자만 본다. 실패한 처리는 남지 않는다', async () => {
+    const { id } = (await order()).body.order;
+    await call(`orders/${id}/deposit`, {});
+    await admin(id, 'confirm_deposit');
+    await admin(id, 'confirm_deposit'); // 이미 바뀌어서 거절된다
+    expect((await call(`orders/${id}/logs`, {})).status).toBe(403);
+    expect((await call(`orders/${id}/logs`, {}, ADMIN)).body.logs).toMatchObject([
+      { action: 'deposit', by: '학생' },
+      { action: 'confirm_deposit', by: ADMIN },
+    ]);
+    expect(JSON.stringify(await read(`orders/${id}`))).not.toContain(ADMIN);
+  });
+
+  it('학생은 되돌릴 수 없다', async () => {
+    const { id } = (await order()).body.order;
+    await admin(id, 'confirm_deposit');
+    expect((await admin(id, 'undo_deposit', STUDENT)).status).toBe(403);
+  });
+});

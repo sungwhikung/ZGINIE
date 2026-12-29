@@ -12,6 +12,8 @@ export default defineConfig(({ mode }) => ({
     target: 'es2022',
     chunkSizeWarningLimit: 1000,
     // 개발 중에 dist를 통째로 비우면 wrangler dev가 파일을 놓쳐 404가 난다.
+    // 거의 바뀌지 않는 라이브러리를 따로 두면 배포한 뒤에 다시 받을 양이 줄어든다.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'vendor', test: /node_modules/ }] } } },
     emptyOutDir: mode !== 'development',
   },
 }));

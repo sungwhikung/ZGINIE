@@ -119,6 +119,12 @@ export async function myOffers(db: Firestore, caller: Caller): Promise<Offer[]> 
   return rows.map((r) => r.data as unknown as Offer).sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
+/** 동아리가 가져와 달라고 답한 책 수. 홈에서 알려 준다. */
+export async function countAccepted(db: Firestore, email: string): Promise<number> {
+  const rows = await db.query('offers', [['userEmail', 'EQUAL', email], ['status', 'EQUAL', 'accepted']], { limit: 10 });
+  return rows.length;
+}
+
 export async function listOffers(db: Firestore, caller: Caller, body: Record<string, unknown>): Promise<Offer[]> {
   requireAdmin(caller);
   const statuses: OfferStatus[] = body.closed ? ['listed', 'declined', 'cancelled'] : ['waiting', 'accepted', 'received'];

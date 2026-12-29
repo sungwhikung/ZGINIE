@@ -72,6 +72,23 @@ mark { background: var(--marker); color: inherit; }
 .btn-wide { width: 100%; }
 .text-btn { min-height: 40px; padding: 0 6px; font-size: 0.875rem; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; }
 .text-btn:hover { color: var(--red); }
+.file-btn { display: inline-flex; align-items: center; justify-self: start; cursor: pointer; position: relative; font-weight: 400; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; min-height: 0; }
+.today { display: grid; gap: 8px; padding-block: 16px; }
+.today a { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-radius: 8px; background: var(--marker); font-weight: 600; }
+.today b { flex: none; font-size: 0.875rem; text-decoration: underline; text-underline-offset: 3px; }
+.book-info .note { margin-top: 14px; }
+.book-info .note + .hint { margin-top: 12px; }
+.home-note .note { margin-top: 24px; }
+.article-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.order-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: -6px; }
+.history { display: grid; gap: 14px; }
+.history li { display: grid; gap: 2px; padding-left: 14px; border-left: 3px solid var(--line); }
+.setup { margin-bottom: 28px; }
+.setup ul { display: grid; gap: 12px; margin-top: 16px; }
+.setup li { display: grid; gap: 2px; }
+.setup li a { justify-self: start; font-weight: 600; color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+.setup .done { opacity: 0.6; }
 .text-btn:disabled { opacity: 0.4; }
 .icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; }
 .icon-btn:hover { background: var(--mist); }
@@ -343,7 +360,7 @@ dt { color: var(--ink-2); white-space: nowrap; }
 .article-photo { width: 100%; margin-bottom: 28px; }
 .article blockquote { font-size: 1.5rem; font-weight: 700; line-height: 1.6; text-align: center; padding: 12px 24px 32px; text-wrap: balance; }
 .article-body { font-size: 1.0938rem; line-height: 2; white-space: pre-line; }
-.like { margin-top: 40px; }
+.article-actions { margin-top: 40px; }
 .like[aria-pressed='true'] { color: var(--blue); border-color: var(--blue); }
 .related { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 16px; margin-top: 32px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; }
 .related:hover { border-color: var(--ink); }

@@ -5,13 +5,14 @@ import { Empty, Layout } from './components/Layout.tsx';
 import { useStore } from './lib/store.tsx';
 import { BookPage } from './pages/BookPage.tsx';
 import { CartPage } from './pages/CartPage.tsx';
-import { GuidePage } from './pages/GuidePage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { MyPage } from './pages/MyPage.tsx';
 import { SellPage } from './pages/SellPage.tsx';
 import { ShopPage } from './pages/ShopPage.tsx';
 import { ArticlePage, WeeklyPage } from './pages/WeeklyPage.tsx';
 
+// 약관 글이 길어서 안내를 볼 때만 받는다.
+const GuidePage = lazy(() => import('./pages/GuidePage.tsx').then((m) => ({ default: m.GuidePage })));
 const AdminPage = lazy(() => import('./pages/admin/AdminPage.tsx'));
 
 export function App() {

@@ -5,6 +5,7 @@ import type { Banner, Book } from '../../shared/types.ts';
 import { BookCard, BookGridSkeleton, Cover } from '../components/Book.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Empty } from '../components/Layout.tsx';
+import { ClosedNote, Today } from '../components/Today.tsx';
 import { useStore } from '../lib/store.tsx';
 
 /** 이전 버전 배너가 저장한 화면 이름을 주소로 바꾼다. */
@@ -20,7 +21,11 @@ export function HomePage() {
 
   return (
     <>
+      <Today />
       <Hero books={onSale} />
+      <div className="wrap home-note">
+        <ClosedNote />
+      </div>
       {banners.length > 0 && <Banners banners={banners} />}
 
       {found.length > 0 && (

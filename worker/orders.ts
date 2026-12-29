@@ -2,15 +2,17 @@ import {
   DEFAULT_SETTINGS,
   MAX_BOOKS_PER_ORDER,
   MAX_UNPAID_BOOKS,
+  addDays,
   canSelfRefund,
   depositExpiresAt,
   isPickupDay,
   isValidYmd,
   normalizeOrder,
   penaltyUntil,
+  startOfDayKst,
   todayKst,
 } from '../shared/policy.ts';
-import type { Book, Order, OrderStatus, Restriction, ShopSettings } from '../shared/types.ts';
+import type { Book, Order, OrderLog, OrderStatus, Restriction, ShopSettings } from '../shared/types.ts';
 import type { Caller } from './auth.ts';
 import type { Firestore, Tx } from './firestore.ts';
 import { ApiError, text } from './http.ts';
@@ -52,6 +54,16 @@ function assertOwner(order: Order, caller: Caller): void {
 
 function setOrder(tx: Tx, ctx: Ctx, id: string, patch: Partial<Order>): void {
   tx.merge(`orders/${id}`, { ...patch, updatedAtMs: ctx.now }, true);
+}
+
+/** 누가 바꿨는지 남긴다. 학생에게도 보이는 주문 문서에는 관리자 이메일을 적지 않는다. */
+function log(tx: Tx, ctx: Ctx, orderId: string, action: string, by: string): void {
+  tx.create(`orderLogs/${orderId}-${ctx.now}-${crypto.randomUUID().slice(0, 8)}`, { orderId, action, by, at: ctx.now } satisfies OrderLog);
+}
+
+export async function orderLogs(db: Firestore, rawId: string): Promise<OrderLog[]> {
+  const rows = await db.query('orderLogs', [['orderId', 'EQUAL', assertOrderId(rawId)]], { limit: 100 });
+  return rows.map((r) => r.data as unknown as OrderLog).sort((a, b) => a.at - b.at);
 }
 
 /** 이 주문이 잡고 있는 책의 상태를 바꾼다. 다른 주문이 잡은 책은 건드리지 않는다. */
@@ -173,6 +185,7 @@ export async function cancelByBuyer(ctx: Ctx, caller: Caller, rawId: string, bod
     const sentMoney = order.status === 'paid' || (order.status === 'awaiting_deposit' && order.depositNotifiedAtMs);
     if (order.status === 'awaiting_deposit' && !sentMoney) {
       await closeOrder(tx, ctx, order, 'cancelled', '구매자가 취소했습니다.');
+      log(tx, ctx, id, 'cancel', '학생');
       return { ...order, status: 'cancelled' };
     }
     if (!sentMoney) throw new ApiError(409, 'not_cancellable', '지금은 취소할 수 없는 주문입니다.');
@@ -184,6 +197,7 @@ export async function cancelByBuyer(ctx: Ctx, caller: Caller, rawId: string, bod
       refundAccount: text(body.refundAccount, '환불받을 계좌', 80),
       closeReason: '구매자가 취소했습니다.',
     });
+    log(tx, ctx, id, 'refund_requested', '학생');
     return { ...order, status: 'refund_requested' };
   });
 }
@@ -197,13 +211,14 @@ export async function notifyDeposit(ctx: Ctx, caller: Caller, rawId: string): Pr
     if (order.status !== 'awaiting_deposit') throw new ApiError(409, 'bad_state', '입금을 기다리는 주문이 아닙니다.');
     if (order.depositNotifiedAtMs) return null;
     setOrder(tx, ctx, id, { depositNotifiedAtMs: ctx.now });
+    log(tx, ctx, id, 'deposit', '학생');
     return order;
   });
 }
 
 // ---------------------------------------------------------------- 동아리 관리
 
-export async function adminAction(ctx: Ctx, rawId: string, body: Record<string, unknown>): Promise<void> {
+export async function adminAction(ctx: Ctx, caller: Caller, rawId: string, body: Record<string, unknown>): Promise<void> {
   const id = assertOrderId(rawId);
   const action = String(body.action);
   await ctx.db.transaction(async (tx) => {
@@ -211,6 +226,7 @@ export async function adminAction(ctx: Ctx, rawId: string, body: Record<string, 
     const need = (...from: OrderStatus[]) => {
       if (!from.includes(order.status))
         throw new ApiError(409, 'bad_state', '주문 상태가 이미 바뀌었습니다. 새로 확인해 주세요.');
+      log(tx, ctx, id, action, caller.email);
     };
     switch (action) {
       case 'confirm_deposit':
@@ -218,11 +234,31 @@ export async function adminAction(ctx: Ctx, rawId: string, body: Record<string, 
         await setBooks(tx, ctx, order, { status: '판매 완료', orderId: id });
         setOrder(tx, ctx, id, { status: 'paid', paidAtMs: ctx.now });
         return;
+      case 'undo_deposit':
+        need('paid');
+        await setBooks(tx, ctx, order, { status: '예약중', orderId: id });
+        // 마감이 지났더라도 내일까지는 자동으로 취소되지 않게 둔다.
+        setOrder(tx, ctx, id, {
+          status: 'awaiting_deposit',
+          paidAtMs: undefined,
+          noShow: false,
+          expiresAtMs: Math.max(order.expiresAtMs, startOfDayKst(addDays(todayKst(ctx.now), 2))),
+        });
+        return;
       case 'picked_up':
         need('paid');
         await setBooks(tx, ctx, order, { status: '판매 완료', orderId: '' });
         setOrder(tx, ctx, id, { status: 'picked_up', pickedUpAtMs: ctx.now });
         return;
+      case 'undo_pickup': {
+        need('picked_up');
+        const books = (await tx.getAll(order.bookIds.map((b) => `books/${b}`))).filter((b) => b !== null);
+        if (books.some((b) => b.data.orderId || b.data.status !== '판매 완료'))
+          throw new ApiError(409, 'bad_state', '책을 이미 다시 올렸거나 다른 학생이 예약해서 되돌릴 수 없습니다.');
+        for (const b of books) tx.merge(`books/${b.id}`, { orderId: id }, true);
+        setOrder(tx, ctx, id, { status: 'paid', pickedUpAtMs: undefined });
+        return;
+      }
       case 'cancel':
         need('awaiting_deposit');
         await closeOrder(tx, ctx, order, 'cancelled', '동아리에서 취소했습니다.');
@@ -276,7 +312,9 @@ export async function sweep(ctx: Ctx): Promise<number> {
     try {
       await ctx.db.transaction(async (tx) => {
         const fresh = await loadOrder(tx, order.id);
-        if (expired(fresh)) await closeOrder(tx, ctx, fresh, 'cancelled', '입금 마감이 지나 자동 취소되었습니다.');
+        if (!expired(fresh)) return;
+        await closeOrder(tx, ctx, fresh, 'cancelled', '입금 마감이 지나 자동 취소되었습니다.');
+        log(tx, ctx, fresh.id, 'expired', '자동');
       });
     } catch (err) {
       console.error('자동 정리 실패', order.id, err);

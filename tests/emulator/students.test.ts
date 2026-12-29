@@ -22,6 +22,7 @@ describe('책 팔기·기부', () => {
     expect((await call(`offers/${id}/photos`, {}, ADMIN)).body.photos).toEqual([PHOTO]);
     await act(id, { action: 'accept', price: 4000, reply: '가져와 주세요' });
     expect((await call('offers/mine', {})).body.offers).toMatchObject([{ status: 'accepted', agreedPrice: 4000 }]);
+    expect([(await call('session', {})).body.acceptedOffers, (await call('session', {}, OTHER)).body.acceptedOffers]).toEqual([1, 0]);
     expect((await act(id, { action: 'listed' })).status).toBe(409);
     await act(id, { action: 'receive' });
     await act(id, { action: 'listed' });

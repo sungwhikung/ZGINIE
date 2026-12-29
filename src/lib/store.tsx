@@ -18,7 +18,7 @@ import {
   type Query,
 } from 'firebase/firestore';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DEFAULT_SETTINGS, LEGACY_STATUS, OPEN_STATUSES, normalizeOrder } from '../../shared/policy.ts';
+import { DEFAULT_SETTINGS, LEGACY_STATUS, OPEN_STATUSES, normalizeOrder, shopInfo } from '../../shared/policy.ts';
 import type {
   Article,
   Banner,
@@ -29,6 +29,7 @@ import type {
   Order,
   PublicConfig,
   Restriction,
+  ShopInfo,
   ShopSettings,
   UserProfile,
   Wish,
@@ -56,11 +57,15 @@ interface Store {
   banners: Banner[];
   articles: Article[] | null;
   settings: ShopSettings;
+  /** 지금 주문을 받는지 */
+  open: boolean;
   business: BusinessInfo;
   orders: Order[] | null;
   inquiries: Inquiry[] | null;
   restriction: Restriction | null;
   wishes: Wish[];
+  /** 동아리가 가져와 달라고 답한 내 책 신청 수 */
+  acceptedOffers: number;
   saveWish: (q: string, remove?: boolean) => Promise<void>;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -112,7 +117,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [books, setBooks] = useState<Book[] | null>(null);
   const [banners, setBanners] = useState<Banner[]>([]);
   const [articles, setArticles] = useState<Article[] | null>(null);
-  const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SETTINGS);
+  const [shop, setShop] = useState<Partial<ShopInfo>>({});
+  /** 계좌까지 든 설정은 로그인해야 받는다. */
+  const [saved, setSettings] = useState<ShopSettings | null>(null);
+  const [acceptedOffers, setAcceptedOffers] = useState(0);
   const [business, setBusiness] = useState<BusinessInfo>(EMPTY_BUSINESS);
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [inquiries, setInquiries] = useState<Inquiry[] | null>(null);
@@ -167,6 +175,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setBanners(data.banners.sort(byNewest).reverse());
       setArticles(data.articles.sort(byNewest));
       setBusiness({ ...EMPTY_BUSINESS, ...data.business });
+      setShop(data.shop ?? {});
     }
     const refresh = () => void load().catch((err) => console.error('목록을 새로 받지 못했습니다', err));
     const onVisible = () => document.visibilityState === 'visible' && Date.now() - last > 20_000 && refresh();
@@ -195,15 +204,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRawProfile(null);
     setProfileLoaded(false);
     setRestriction(null);
-    setSettings(DEFAULT_SETTINGS);
+    setSettings(null);
+    setAcceptedOffers(0);
     if (!uid) return;
     const { db } = getBackend();
     let cancelled = false;
-    post<{ admin: boolean; wishes: Wish[] }>('session').then(
+    post<{ admin: boolean; wishes: Wish[]; acceptedOffers: number }>('session').then(
       (s) => {
         if (cancelled) return;
         setAdmin(s.admin);
         setWishes(s.wishes);
+        setAcceptedOffers(s.acceptedOffers);
         setAdminCheck('done');
       },
       (err: unknown) => {
@@ -267,6 +278,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ];
     return () => stops.forEach((stop) => stop());
   }, [uid, email, admin]);
+
+  const { pickupPlace, pickupTime } = shop;
+  const settings = useMemo<ShopSettings>(
+    () => saved ?? { ...DEFAULT_SETTINGS, ...(pickupPlace && { pickupPlace }), ...(pickupTime && { pickupTime }) },
+    [saved, pickupPlace, pickupTime],
+  );
+  // 아직 모를 때는 문을 닫았다고 말하지 않는다.
+  const open = saved ? shopInfo(saved).open : (shop.open ?? true);
 
   const profile = useMemo<UserProfile | null>(() => {
     if (!rawProfile?.agreedAt) return null;
@@ -349,11 +368,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     banners,
     articles,
     settings,
+    open,
     business,
     orders,
     inquiries,
     restriction,
     wishes,
+    acceptedOffers,
     saveWish,
     signIn,
     signOut,

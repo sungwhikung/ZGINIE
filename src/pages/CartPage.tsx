@@ -29,14 +29,13 @@ export function CartPage() {
 }
 
 function Cart() {
-  const { books, profile, settings, restriction, saveProfile, toggleCart } = useStore();
+  const { books, profile, settings, open, restriction, saveProfile, toggleCart } = useStore();
   const { toast } = useUi();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const only = params.get('only');
 
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
-  const open = settings.transferEnabled && !!settings.accountNumber;
   const [pickedDate, setPickedDate] = useState('');
   const [busy, setBusy] = useState(false);
 

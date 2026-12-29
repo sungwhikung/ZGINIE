@@ -2,7 +2,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { STATUS_LABEL, depositDeadline, koreanDate, todayKst, won } from '../../../shared/policy.ts';
-import type { Order, Restriction } from '../../../shared/types.ts';
+import type { Order, OrderLog, Restriction } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
 import { errorMessage, getBackend, post } from '../../lib/firebase.ts';
 import { useStore } from '../../lib/store.tsx';
@@ -68,6 +68,67 @@ export function AdminOrders() {
       )}
       <Restrictions />
     </>
+  );
+}
+
+const LOG_LABEL: Record<string, string> = {
+  confirm_deposit: '입금 확인',
+  undo_deposit: '입금 확인 되돌림',
+  picked_up: '수령 완료',
+  undo_pickup: '수령 완료 되돌림',
+  cancel: '취소',
+  cancel_unpaid: '미입금 취소',
+  no_show: '미수령 기록',
+  reschedule: '날짜 변경',
+  refund: '환불 완료',
+  refund_requested: '취소하고 환불 요청',
+  deposit: '입금했다고 알림',
+  expired: '마감이 지나 자동 취소',
+};
+
+const UNDO: Partial<Record<Order['status'], Action>> = {
+  paid: {
+    action: 'undo_deposit',
+    label: '입금 확인 되돌리기',
+    title: '입금 대기로 되돌릴까요?',
+    body: '입금 확인을 잘못 눌렀을 때 쓰세요. 책은 계속 예약되어 있습니다.',
+  },
+  picked_up: {
+    action: 'undo_pickup',
+    label: '수령 완료 되돌리기',
+    title: '수령 대기로 되돌릴까요?',
+    body: '수령 완료를 잘못 눌렀을 때 쓰세요.',
+  },
+};
+
+const stamp = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Seoul' });
+
+function History({ order }: { order: Order }) {
+  const [logs, setLogs] = useState<OrderLog[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    post<{ logs: OrderLog[] }>(`orders/${order.id}/logs`).then(
+      (r) => setLogs(r.logs),
+      (err) => setError(errorMessage(err)),
+    );
+  }, [order.id]);
+  if (error) return <p className="note bad">{error}</p>;
+  if (!logs) return <p className="loading">불러오는 중</p>;
+  return (
+    <ol className="history">
+      <li>
+        <strong>예약</strong>
+        <small>{stamp(order.createdAtMs)} · 학생</small>
+      </li>
+      {logs.map((l) => (
+        <li key={`${l.at}-${l.action}`}>
+          <strong>{LOG_LABEL[l.action] ?? l.action}</strong>
+          <small>
+            {stamp(l.at)} · {l.by}
+          </small>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -142,6 +203,8 @@ function AdminOrder({ order: o }: { order: Order }) {
   const { toast, confirm } = useUi();
   const [busy, setBusy] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const undo = UNDO[o.status];
 
   async function send(body: Record<string, unknown>) {
     setBusy(true);
@@ -187,6 +250,16 @@ function AdminOrder({ order: o }: { order: Order }) {
           </p>
         )}
         {o.closeReason && ['cancelled', 'refunded'].includes(o.status) && <p className="hint">{o.closeReason}</p>}
+        <p className="order-tools">
+          <button className="text-btn" onClick={() => setHistoryOpen(true)}>
+            처리 기록
+          </button>
+          {undo && (
+            <button className="text-btn" disabled={busy} onClick={() => void act(undo)}>
+              {undo.label}
+            </button>
+          )}
+        </p>
       </div>
       <div className="admin-order-side">
         <strong>{won(o.total)}</strong>
@@ -208,6 +281,9 @@ function AdminOrder({ order: o }: { order: Order }) {
           ))}
         </div>
       </div>
+      <Modal open={historyOpen} onClose={() => setHistoryOpen(false)} title="처리 기록" narrow>
+        <History order={o} />
+      </Modal>
       <Modal open={dateOpen} onClose={() => setDateOpen(false)} title="수령일 변경" narrow>
         <form
           className="form"

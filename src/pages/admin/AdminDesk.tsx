@@ -1,8 +1,9 @@
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
-import type { FormEvent } from 'react';
-import { isValidYmd } from '../../../shared/policy.ts';
+import { useState, type FormEvent } from 'react';
+import { isValidYmd, todayKst } from '../../../shared/policy.ts';
 import type { BusinessInfo } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
+import { makeBackup, restoreBackup } from '../../lib/backup.ts';
 import { errorMessage, getBackend, post, publish } from '../../lib/firebase.ts';
 import { useStore } from '../../lib/store.tsx';
 import { useUi } from '../../lib/ui.tsx';
@@ -44,6 +45,72 @@ export function AdminInquiries() {
   );
 }
 
+function BackupPanel() {
+  const { toast, confirm } = useUi();
+  const [busy, setBusy] = useState(false);
+
+  async function run(job: () => Promise<string>) {
+    setBusy(true);
+    try {
+      toast(await job());
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const save = () =>
+    run(async () => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(await makeBackup())], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `GINIE-backup-${todayKst(Date.now())}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      return '백업 파일을 만들었습니다.';
+    });
+
+  async function load(file: File | undefined) {
+    if (!file) return;
+    const ok = await confirm({
+      title: '백업에서 되살릴까요?',
+      body: '지금 없는 책, 배너, 기사만 다시 넣습니다. 일부러 지운 것도 되살아납니다. 지금 있는 자료는 바꾸지 않습니다.',
+      action: '되살리기',
+    });
+    if (ok)
+      await run(async () => {
+        const n = await restoreBackup(await file.text());
+        return n ? `${n}개를 되살렸습니다.` : '되살릴 자료가 없습니다. 모두 그대로 있습니다.';
+      });
+  }
+
+  return (
+    <section className="panel form">
+      <h2>자료 백업</h2>
+      <p className="hint">
+        책, 사진, 배너, 위클리, 설정을 파일 하나로 받습니다. 실수로 지웠을 때 이 파일로 되살립니다. 주문과 회원 정보는 들어가지 않습니다.
+      </p>
+      <button type="button" className="btn btn-line" disabled={busy} onClick={() => void save()}>
+        {busy ? '잠시 기다려 주세요' : '백업 파일 받기'}
+      </button>
+      <label className="text-btn file-btn">
+        백업 파일로 되살리기
+        <input
+          type="file"
+          accept="application/json,.json"
+          disabled={busy}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            void load(file);
+          }}
+        />
+      </label>
+    </section>
+  );
+}
+
 const BUSINESS_FIELDS: [keyof BusinessInfo, string, string][] = [
   ['name', '상호', '○○고등학교 사회적협동조합'],
   ['representative', '대표자', ''],
@@ -62,7 +129,7 @@ export function AdminSettings() {
   async function save(path: string, data: Record<string, unknown>) {
     try {
       await setDoc(doc(getBackend().db, path), data, { merge: true });
-      if (path === 'settings/business') await publish(path);
+      await publish(path);
       toast('저장했습니다.');
     } catch (err) {
       toast(errorMessage(err), 'error');
@@ -148,6 +215,7 @@ export function AdminSettings() {
             시험 알림 보내기
           </button>
         </section>
+        <BackupPanel />
       </div>
 
       <form key={JSON.stringify(business)} className="panel form" onSubmit={saveBusiness}>

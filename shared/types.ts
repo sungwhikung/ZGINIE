@@ -117,6 +117,24 @@ export interface Catalog {
   banners: Banner[];
   articles: Article[];
   business: Partial<BusinessInfo>;
+  shop: Partial<ShopInfo>;
+}
+
+/** 로그인하지 않아도 보이는 가게 정보. 계좌번호는 로그인한 학생만 본다. */
+export interface ShopInfo {
+  pickupPlace: string;
+  pickupTime: string;
+  /** 지금 주문을 받는지 */
+  open: boolean;
+}
+
+/** 주문을 누가 언제 어떻게 바꿨는지. 관리자만 본다. */
+export interface OrderLog {
+  orderId: string;
+  action: string;
+  /** 관리자 이메일, 또는 '학생', '자동' */
+  by: string;
+  at: number;
 }
 
 /** ISBN으로 찾아 채우는 책 정보 */

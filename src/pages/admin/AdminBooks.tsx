@@ -24,6 +24,8 @@ export function AdminBooks() {
   const { books } = useStore();
   const { toast, confirm } = useUi();
   const [editing, setEditing] = useState<Book | null>(null);
+  /** 같은 책을 한 권 더 올릴 때 옮겨 적을 내용 */
+  const [copy, setCopy] = useState<Partial<Book> | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [q, setQ] = useState('');
   // ‘신청’ 탭에서 넘어왔으면 학생이 적은 내용으로 채워 둔다.
@@ -38,7 +40,16 @@ export function AdminBooks() {
     if (from) navigate('/admin/books', { replace: true, state: null });
     if (saved) setLast(saved);
     setEditing(null);
+    setCopy(null);
     setFormKey((k) => k + 1);
+  }
+
+  /** 상태와 사진은 권마다 다르므로 책 정보와 가격만 가져온다. */
+  function another({ title, author, subject, isbn, originalPrice, price, year, pages, description, toc }: Book) {
+    setEditing(null);
+    setCopy({ title, author, subject, isbn, originalPrice, price, year, pages, description, toc });
+    setFormKey((k) => k + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   /** 공개 목록에는 사진이 주소로만 있어, 고칠 때는 원본을 읽어 온다. */
@@ -74,7 +85,8 @@ export function AdminBooks() {
       <BookForm
         key={`${editing?.id ?? from?.offer.id ?? 'new'}-${formKey}`}
         editing={editing}
-        from={editing ? null : from}
+        from={editing || copy ? null : from}
+        copy={copy}
         last={last}
         onDone={finish}
       />
@@ -95,10 +107,10 @@ export function AdminBooks() {
                   {b.status} · {b.grade} · {won(b.price)}
                 </small>
               </div>
-              <button
-                className="btn btn-line btn-small"
-                onClick={() => void edit(b)}
-              >
+              <button className="text-btn" onClick={() => another(b)}>
+                한 권 더
+              </button>
+              <button className="btn btn-line btn-small" onClick={() => void edit(b)}>
                 고치기
               </button>
               <button className="text-btn" disabled={held(b) && b.status === '예약중'} onClick={() => void remove(b)}>
@@ -112,8 +124,9 @@ export function AdminBooks() {
   );
 }
 
-function BookForm({ editing, from, last, onDone }: {
+function BookForm({ editing, copy, from, last, onDone }: {
   editing: Book | null;
+  copy: Partial<Book> | null;
   from: FromOffer | null;
   last?: Pick<Book, 'subject' | 'grade'>;
   onDone: (saved?: Pick<Book, 'subject' | 'grade'>) => void;
@@ -250,7 +263,7 @@ function BookForm({ editing, from, last, onDone }: {
     }
   }
 
-  const v: Partial<Book> | null = editing ?? (from && offerBook(from.offer)) ?? null;
+  const v: Partial<Book> | null = editing ?? copy ?? (from && offerBook(from.offer)) ?? null;
   return (
     <form ref={form} className="panel form" onSubmit={submit}>
       <h2>{editing ? '책 고치기' : '새 책 올리기'}</h2>

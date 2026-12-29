@@ -99,4 +99,22 @@ describe('공개 목록', () => {
     down = false;
     expect((await c.snapshot()).text).toContain('바뀐 제목');
   });
+
+  it('로그인하지 않아도 수령 안내는 맞게 보이고, 계좌번호는 나가지 않는다', async () => {
+    expect((await load()).shop).toEqual({ pickupPlace: '4층 행복공간', pickupTime: '점심시간', open: true });
+    await write('settings/main', { accountNumber: '301-9999', accountHolder: '예금주', pickupPlace: '도서관', transferEnabled: false });
+    await call('catalog/refresh', { paths: ['settings/main'] }, ADMIN);
+    const data = await load();
+    expect(data.shop).toEqual({ pickupPlace: '도서관', pickupTime: '점심시간', open: false });
+    expect(JSON.stringify(data)).not.toMatch(/301-9999|예금주/);
+  });
+
+  it('예전 형식으로 저장해 둔 목록은 한 번 다시 읽는다', async () => {
+    const storage = memoryStorage();
+    await storage.put('meta', { loadedAt: Date.now() });
+    await storage.put('d:books/old', { id: 'old', title: '옛날' });
+    const data = JSON.parse((await new Catalog(storage, () => db).snapshot()).text) as Data;
+    expect(data.books.map((b) => b.id).sort()).toEqual(['a', 'b']);
+    expect(data.shop.open).toBe(true);
+  });
 });

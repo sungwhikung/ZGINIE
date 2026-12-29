@@ -4,6 +4,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import type { PhotoSlot } from '../../shared/types.ts';
 import { BookCard, Cover, GradeRibbon, Price, coverImage } from '../components/Book.tsx';
 import { Empty, PageHead } from '../components/Layout.tsx';
+import { ShareButton } from '../components/Share.tsx';
+import { ClosedNote } from '../components/Today.tsx';
 import { WishButton } from '../components/Wish.tsx';
 import { getBackend } from '../lib/firebase.ts';
 import { useStore } from '../lib/store.tsx';
@@ -142,10 +144,12 @@ export function BookPage() {
               </>
             )}
           </div>
+          {onSale && <ClosedNote />}
           <p className="hint">
             {settings.pickupPlace}에서 {settings.pickupTime}에 받습니다. 수령일 전날까지 직접 취소할 수 있습니다.{' '}
             <Link to="/guide/refund">취소·환불 규정</Link>
           </p>
+          <ShareButton title={book.title} />
         </div>
       </div>
 

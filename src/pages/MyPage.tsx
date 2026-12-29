@@ -1,11 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, useParams } from 'react-router';
-import { STATUS_LABEL, canSelfRefund, depositDeadline, koreanDate, matchesBook, todayKst, won } from '../../shared/policy.ts';
+import { STATUS_LABEL, calendarUrl, canSelfRefund, depositDeadline, koreanDate, matchesBook, todayKst, won } from '../../shared/policy.ts';
 import type { Order } from '../../shared/types.ts';
 import { BankBox } from '../components/BankBox.tsx';
 import { BookCard, Cover } from '../components/Book.tsx';
 import { Empty, LoginGate, PageHead } from '../components/Layout.tsx';
 import { errorMessage, post } from '../lib/firebase.ts';
+import { markRepliesSeen } from '../lib/seen.ts';
 import { useStore } from '../lib/store.tsx';
 import { Modal, useUi } from '../lib/ui.tsx';
 
@@ -151,6 +152,11 @@ function OrderCard({ order: o }: { order: Order }) {
             {sentMoney ? '취소하고 환불받기' : '주문 취소'}
           </button>
         )}
+        {(o.status === 'paid' || o.status === 'awaiting_deposit') && o.pickupDate >= todayKst(Date.now()) && (
+          <a className="btn btn-line btn-small" href={calendarUrl(o)} target="_blank" rel="noreferrer">
+            캘린더에 넣기
+          </a>
+        )}
         {o.status === 'awaiting_deposit' && !o.depositNotifiedAtMs && (
           <button className="btn btn-primary btn-small" disabled={busy} onClick={() => void run('deposit', {}, '동아리에 알렸습니다.')}>
             입금했어요
@@ -187,6 +193,7 @@ function Inquiries() {
   const [busy, setBusy] = useState(false);
   const email = user?.email?.toLowerCase() ?? '';
   const mine = inquiries?.filter((i) => i.userEmail === email) ?? [];
+  useEffect(() => markRepliesSeen(inquiries, email), [inquiries, email]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

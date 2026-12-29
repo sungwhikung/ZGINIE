@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { won } from '../../shared/policy.ts';
 import { Cover } from '../components/Book.tsx';
+import { ShareButton } from '../components/Share.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Empty, PageHead } from '../components/Layout.tsx';
 import { errorMessage, post } from '../lib/firebase.ts';
@@ -99,10 +100,13 @@ export function ArticlePage() {
       {article.image && <img className="article-photo" src={article.image} alt="" />}
       {article.quote && <blockquote>{article.quote}</blockquote>}
       <div className="article-body">{article.body}</div>
+      <div className="article-actions">
       <button className="btn btn-line like" aria-pressed={liked} disabled={busy || checkingAccount} onClick={() => void like()}>
         <Icon name="heart" filled={liked} />
         공감 {article.likes ?? 0}
       </button>
+        <ShareButton title={article.headline} />
+      </div>
       {related && (
         <Link to={`/books/${related.id}`} className="related">
           <span className="mini-cover">

@@ -1,3 +1,4 @@
+import { shopInfo } from '../shared/policy.ts';
 import type { Catalog as CatalogData } from '../shared/types.ts';
 import type { Env } from './env.ts';
 import { Firestore, type Doc } from './firestore.ts';
@@ -8,11 +9,15 @@ import { Firestore, type Doc } from './firestore.ts';
  */
 const COLLECTIONS = { books: 100, banners: 20, articles: 10 } as const;
 const BUSINESS = 'settings/business';
+const SHOP = 'settings/main';
+const SETTINGS = [BUSINESS, SHOP];
+/** 저장하는 형식이 바뀌면 올린다. 배포한 뒤 처음 볼 때 전부 다시 읽는다. */
+const VERSION = 2;
 /** Firebase 콘솔에서 직접 고친 내용도 이 시간이 지나면 반영된다. */
 const TTL_MS = 3 * 3_600_000;
 const RETRY_MS = 60_000;
 
-export const CATALOG_PATH = /^(?:(?:books|banners|articles)\/[\w-]{1,100}|settings\/business)$/;
+export const CATALOG_PATH = /^(?:(?:books|banners|articles)\/[\w-]{1,100}|settings\/(?:business|main))$/;
 const DATA_IMAGE = /^data:(image\/(?:webp|jpeg|png|gif));base64,([A-Za-z0-9+/=]+)$/;
 
 /** Durable Object 저장소에서 쓰는 만큼만 */
@@ -50,15 +55,17 @@ export class Catalog {
 
   private async restore(): Promise<void> {
     if (this.docs) return;
-    const meta = await this.storage.get<{ loadedAt: number }>('meta');
+    const meta = await this.storage.get<{ loadedAt: number; version?: number }>('meta');
     if (!meta) return;
     const rows = await this.storage.list({ prefix: 'd:' });
     this.docs = new Map([...rows].map(([k, v]) => [k.slice(2), v as Doc]));
-    this.loadedAt = meta.loadedAt;
+    this.loadedAt = meta.version === VERSION ? meta.loadedAt : -Infinity;
   }
 
   /** 사진은 목록에서 빼고 주소로 바꾼다. 내용이 바뀌면 주소도 바뀌어 브라우저가 오래 저장해도 된다. */
   private async store(path: string, raw: Doc): Promise<Doc> {
+    // 누구나 받는 목록이라 계좌번호가 든 설정은 공개할 항목만 골라 둔다.
+    if (path === SHOP) raw = { ...shopInfo(raw) };
     const images = new Map<string, string>();
     const swap = async (field: string, value: unknown) => {
       if (typeof value !== 'string' || !DATA_IMAGE.test(value)) return value;
@@ -93,15 +100,15 @@ export class Catalog {
     const next = new Map<string, Doc>();
     for (const [name, pageSize] of Object.entries(COLLECTIONS))
       for await (const { id, data } of db.list(name, pageSize)) next.set(`${name}/${id}`, await this.store(`${name}/${id}`, { ...data, id }));
-    const business = (await db.getAll([BUSINESS]))[0];
-    if (business) next.set(BUSINESS, await this.store(BUSINESS, business.data));
+    for (const [i, snap] of (await db.getAll(SETTINGS)).entries())
+      if (snap) next.set(SETTINGS[i]!, await this.store(SETTINGS[i]!, snap.data));
 
     const before = this.docs ?? new Map<string, Doc>();
     for (const path of before.keys()) if (!next.has(path)) await this.drop(path);
     this.docs = next;
     this.body = null;
     this.loadedAt = this.now();
-    await this.storage.put('meta', { loadedAt: this.loadedAt });
+    await this.storage.put('meta', { loadedAt: this.loadedAt, version: VERSION });
   }
 
   /** 다시 읽지 못하면 가지고 있던 목록을 계속 보여 준다. */
@@ -128,6 +135,7 @@ export class Catalog {
           banners: rows('banners'),
           articles: rows('articles'),
           business: this.docs!.get(BUSINESS) ?? {},
+          shop: this.docs!.get(SHOP) ?? shopInfo({}),
         } as unknown as CatalogData;
         const text = JSON.stringify(data);
         this.body = { etag: `"${await hash(text)}"`, text };
@@ -146,7 +154,7 @@ export class Catalog {
         const snaps = await this.db().getAll(list);
         for (const [i, path] of list.entries()) {
           const snap = snaps[i];
-          if (snap) this.docs.set(path, await this.store(path, path === BUSINESS ? snap.data : { ...snap.data, id: snap.id }));
+          if (snap) this.docs.set(path, await this.store(path, SETTINGS.includes(path) ? snap.data : { ...snap.data, id: snap.id }));
           else {
             this.docs.delete(path);
             await this.drop(path);
@@ -154,7 +162,7 @@ export class Catalog {
         }
       } catch (err) {
         // 무엇이 바뀌었는지 놓쳤으니 다음 방문 때 전부 다시 읽게 한다.
-        this.loadedAt = 0;
+        this.loadedAt = -Infinity;
         await this.storage.put('meta', { loadedAt: 0 });
         throw err;
       } finally {
