@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { firstPickupDay } from '../../shared/policy.ts';
+import { firstPickupDay, todayKst } from '../../shared/policy.ts';
 import { morningSummary } from '../../worker/orders.ts';
 import { ADMIN, OTHER, STUDENT, call, clear, db, env, read, sent, write } from './harness.ts';
 
@@ -26,8 +26,22 @@ describe('책 팔기·기부', () => {
     expect((await act(id, { action: 'listed' })).status).toBe(409);
     await act(id, { action: 'receive' });
     await act(id, { action: 'listed' });
+    const month = todayKst(Date.now()).slice(0, 7);
+    expect((await call('offers/bought', { month }, ADMIN)).body.offers).toMatchObject([{ id, agreedPrice: 4000 }]);
+    expect((await call('offers/bought', { month: '2020-01' }, ADMIN)).body.offers).toEqual([]);
+    expect((await call('offers/bought', { month })).status).toBe(403);
     expect(await read(`offers/${id}`)).toMatchObject({ status: 'listed' });
     expect(await read(`offerPhotos/${id}`)).toBeNull();
+  });
+
+  it('책 받음을 되돌리면 정산에서도 빠진다', async () => {
+    const id = await offer();
+    await act(id, { action: 'accept', price: 4000, reply: 'x' });
+    await act(id, { action: 'receive' });
+    expect((await act(id, { action: 'undo_receive' }, STUDENT)).status).toBe(403);
+    await act(id, { action: 'undo_receive' });
+    expect(await read(`offers/${id}`)).toMatchObject({ status: 'accepted' });
+    expect((await call('offers/bought', { month: todayKst(Date.now()).slice(0, 7) }, ADMIN)).body.offers).toEqual([]);
   });
 
   it('남의 신청은 볼 수도 바꿀 수도 없다', async () => {

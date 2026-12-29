@@ -169,6 +169,9 @@ export interface Offer {
   price: number;
   /** 동아리가 주기로 한 금액 */
   agreedPrice?: number;
+  /** 책을 받고 돈을 준 때. 정산에서 달마다 찾는다. */
+  receivedAtMs?: number;
+  receivedMonth?: string;
   status: OfferStatus;
   reply: string;
   createdAtMs: number;

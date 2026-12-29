@@ -132,6 +132,14 @@ export async function listOffers(db: Firestore, caller: Caller, body: Record<str
   return rows.map((r) => r.data as unknown as Offer).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
 }
 
+/** 정산용: 그 달에 돈을 주고 사들인 책 */
+export async function boughtOffers(db: Firestore, caller: Caller, month: unknown): Promise<Offer[]> {
+  requireAdmin(caller);
+  if (typeof month !== 'string' || !/^\d{4}-\d{2}$/.test(month)) throw new ApiError(400, 'bad_month', '정산할 달을 골라 주세요.');
+  const rows = await db.query('offers', [['receivedMonth', 'EQUAL', month]], { limit: 1000 });
+  return rows.map((r) => r.data as unknown as Offer).filter((o) => (o.agreedPrice ?? 0) > 0);
+}
+
 async function loadOffer(db: Firestore | Tx, id: string, caller: Caller): Promise<Offer> {
   const snap = OFFER_ID.test(id) ? await db.get(`offers/${id}`) : null;
   const offer = snap?.data as unknown as Offer | undefined;
@@ -177,7 +185,11 @@ export async function offerAction(db: Firestore, caller: Caller, id: string, bod
         return;
       case 'receive':
         need('accepted');
-        set({ status: 'received' });
+        set({ status: 'received', receivedAtMs: now, receivedMonth: todayKst(now).slice(0, 7) });
+        return;
+      case 'undo_receive':
+        need('received');
+        set({ status: 'accepted', receivedAtMs: undefined, receivedMonth: undefined });
         return;
       case 'listed':
         need('received');

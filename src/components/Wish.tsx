@@ -5,7 +5,7 @@ import { useUi } from '../lib/ui.tsx';
 
 /** 찾는 책으로 적어 두는 버튼. 책이 올라오면 홈과 내 정보에 보인다. */
 export function WishButton({ q, className = 'btn btn-primary' }: { q: string; className?: string }) {
-  const { wishes, saveWish, requireLogin } = useStore();
+  const { wishes, saveWish, checkingAccount, requireLogin } = useStore();
   const { toast } = useUi();
   const [busy, setBusy] = useState(false);
   const word = q.trim().slice(0, 60);
@@ -24,7 +24,7 @@ export function WishButton({ q, className = 'btn btn-primary' }: { q: string; cl
     }
   }
   return (
-    <button type="button" className={className} disabled={busy || saved || !word} onClick={() => void save()}>
+    <button type="button" className={className} disabled={busy || saved || !word || checkingAccount} onClick={() => void save()}>
       {saved ? '찾는 책에 적어 둠' : '들어오면 알려 주세요'}
     </button>
   );

@@ -164,6 +164,11 @@ function OfferRow({ offer: o, onChange }: { offer: Offer; onChange: () => Promis
             </button>
           )}
           {o.status === 'received' && (
+            <button className="text-btn" disabled={busy} onClick={() => void act({ action: 'undo_receive' })}>
+              책 받음 되돌리기
+            </button>
+          )}
+          {o.status === 'received' && (
             <button className="btn btn-primary btn-small" disabled={busy} onClick={() => void register()}>
               책방에 올리기
             </button>

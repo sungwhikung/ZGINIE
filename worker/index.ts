@@ -150,6 +150,8 @@ async function route(path: string, { env, db, ctx, caller, body, now, tell }: Ca
       return { offers: await students.myOffers(db, caller) };
     case '/api/offers/list':
       return { offers: await students.listOffers(db, caller, body) };
+    case '/api/offers/bought':
+      return { offers: await students.boughtOffers(db, caller, body.month) };
     case '/api/isbn':
       requireAdmin(caller);
       return { book: await lookupIsbn(env, body.isbn) };
