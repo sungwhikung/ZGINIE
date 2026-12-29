@@ -84,6 +84,8 @@ mark { background: var(--marker); color: inherit; }
 .order-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: -6px; }
 .history { display: grid; gap: 14px; }
 .history li { display: grid; gap: 2px; padding-left: 14px; border-left: 3px solid var(--line); }
+.book-status { margin-top: 12px; }
+.note .text-btn { min-height: 0; padding: 0; }
 .setup { margin-bottom: 28px; }
 .setup ul { display: grid; gap: 12px; margin-top: 16px; }
 .setup li { display: grid; gap: 2px; }

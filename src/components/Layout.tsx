@@ -166,7 +166,8 @@ export function Waiting() {
 export function LoginGate({ children, reason }: { children: ReactNode; reason: string }) {
   const { user, profile } = useStore();
   const { setLoginOpen } = useUi();
-  if (user === undefined || (user && !profile)) return <p className="loading">불러오는 중</p>;
+  if (user === undefined) return <p className="loading">불러오는 중</p>;
+  if (user && !profile) return <Waiting />;
   if (!user)
     return (
       <Empty title={reason}>

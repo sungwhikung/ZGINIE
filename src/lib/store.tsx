@@ -62,7 +62,7 @@ interface Store {
   business: BusinessInfo;
   orders: Order[] | null;
   inquiries: Inquiry[] | null;
-  /** 주문이나 문의를 받지 못했다. */
+  /** 내 정보나 주문, 문의를 받지 못했다. */
   loadFailed: boolean;
   restriction: Restriction | null;
   wishes: Wish[];
@@ -95,12 +95,33 @@ const CATALOG_POLL_MS = 120_000;
 
 const byNewest = <T extends { createdAt?: number }>(a: T, b: T) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0);
 
+/** 이 옵션이 있어야 연결이 돌아왔을 때 내용이 그대로여도 다시 알려 준다. */
+const LIVE = { includeMetadataChanges: true };
+
 function listen<T>(q: Query<DocumentData>, set: (rows: T[]) => void, failed: () => void): () => void {
   return onSnapshot(
     q,
-    (snap) => set(snap.docs.map((d) => ({ ...d.data(), id: d.id }) as T)),
+    LIVE,
+    (snap) => {
+      // 서버에 닿지 못하면 Firestore는 '비어 있음'을 준다. 정말 없는 것과 구분한다.
+      if (snap.metadata.fromCache && snap.empty) failed();
+      else set(snap.docs.map((d) => ({ ...d.data(), id: d.id }) as T));
+    },
     (err) => {
       console.error('구독 실패', err);
+      failed();
+    },
+  );
+}
+
+/** 문서 하나를 구독한다. 서버에 닿지 못했을 때는 문서가 없다고 하지 않고 failed를 부른다. */
+function listenDoc(path: string, set: (data: DocumentData | undefined) => void, failed: () => void = () => {}): () => void {
+  return onSnapshot(
+    doc(getBackend().db, path),
+    LIVE,
+    (snap) => (snap.metadata.fromCache && !snap.exists() ? failed() : set(snap.data())),
+    (err) => {
+      console.error('구독 실패', path, err);
       failed();
     },
   );
@@ -127,6 +148,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[] | null>(null);
   const [inquiries, setInquiries] = useState<Inquiry[] | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [profileFailed, setProfileFailed] = useState(false);
   const [restriction, setRestriction] = useState<Restriction | null>(null);
 
   // 서버 연결, 누구나 보는 데이터
@@ -209,8 +231,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setRestriction(null);
     setSettings(null);
     setAcceptedOffers(0);
+    setProfileFailed(false);
     if (!uid) return;
-    const { db } = getBackend();
     let cancelled = false;
     post<{ admin: boolean; wishes: Wish[]; acceptedOffers: number }>('session').then(
       (s) => {
@@ -227,24 +249,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     );
     const stops = [
-      onSnapshot(
-        doc(db, `users/${email}`),
-        (s) => {
-          setRawProfile(s.data() ?? null);
+      listenDoc(
+        `users/${email}`,
+        (data) => {
+          setRawProfile(data ?? null);
           setProfileLoaded(true);
+          setProfileFailed(false);
         },
-        (err) => console.error('내 정보 구독 실패', err),
+        () => setProfileFailed(true),
       ),
-      onSnapshot(
-        doc(db, 'settings/main'),
-        (s) => setSettings({ ...DEFAULT_SETTINGS, ...(s.data() as Partial<ShopSettings>) }),
-        (err) => console.error('설정 구독 실패', err),
-      ),
-      onSnapshot(
-        doc(db, `restrictions/${email}`),
-        (s) => setRestriction((s.data() as Restriction | undefined) ?? null),
-        () => {},
-      ),
+      listenDoc('settings/main', (data) => setSettings({ ...DEFAULT_SETTINGS, ...(data as Partial<ShopSettings>) })),
+      listenDoc(`restrictions/${email}`, (data) => setRestriction((data as Restriction | undefined) ?? null)),
     ];
     return () => {
       cancelled = true;
@@ -275,6 +290,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         listen<Row>(source, (rows) => {
           parts[i] = rows;
           if (parts.some((p) => !p)) return;
+          setLoadFailed(false);
           const byId = new Map(parts.flatMap((p) => p!).map((r) => [r.id, normalizeOrder(r.id, r)]));
           setOrders([...byId.values()].sort(newest));
         }, failed),
@@ -377,7 +393,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     business,
     orders,
     inquiries,
-    loadFailed,
+    loadFailed: loadFailed || (profileFailed && !profileLoaded),
     restriction,
     wishes,
     acceptedOffers,

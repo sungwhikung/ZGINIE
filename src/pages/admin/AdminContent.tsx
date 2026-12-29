@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { todayKst } from '../../../shared/policy.ts';
 import type { Article, Banner } from '../../../shared/types.ts';
 import { Empty } from '../../components/Layout.tsx';
+import { clearDraft, loadDraft, saveDraft, type Draft } from '../../lib/draft.ts';
 import { errorMessage, getBackend, publish } from '../../lib/firebase.ts';
 import { PHOTO_SIZE, shrinkImage } from '../../lib/image.ts';
 import { useStore } from '../../lib/store.tsx';
@@ -26,8 +27,16 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
   const [formKey, setFormKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const shown = image ?? editing?.image ?? '';
+  const draftKey = (row: T | null) => `${props.path}/${row?.id ?? 'new'}`;
+  const [draft, setDraft] = useState<Draft | null>(() => loadDraft(draftKey(null)));
+
+  const values = (form: HTMLFormElement): Draft => {
+    const f = new FormData(form);
+    return Object.fromEntries(props.names.map((n) => [n, String(f.get(n) ?? '')]));
+  };
 
   function open(row: T | null) {
+    setDraft(loadDraft(draftKey(row)));
     setEditing(row);
     setImage(null);
     setFormKey((k) => k + 1);
@@ -46,7 +55,7 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const f = values(e.currentTarget);
     const id = editing?.id ?? `${props.prefix}-${Date.now()}`;
     setBusy(true);
     try {
@@ -54,13 +63,14 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
         doc(getBackend().db, `${props.path}/${id}`),
         {
           id,
-          ...Object.fromEntries(props.names.map((n) => [n, String(f.get(n) ?? '').trim()])),
+          ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()])),
           image: shown,
           ...(editing ? {} : { createdAt: Date.now(), ...props.extra?.() }),
         },
         { merge: true },
       );
       await publish(`${props.path}/${id}`);
+      clearDraft(draftKey(editing));
       toast('저장했습니다.');
       open(null);
     } catch (err) {
@@ -85,8 +95,16 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
 
   return (
     <div className="two-col">
-      <form key={formKey} className="panel form" onSubmit={submit}>
+      <form key={formKey} className="panel form" onSubmit={submit} onInput={(e) => saveDraft(draftKey(editing), values(e.currentTarget))}>
         <h2>{editing ? `${props.noun} 고치기` : `새 ${props.noun}`}</h2>
+        {draft && (
+          <p className="note">
+            쓰다 만 글을 불러왔습니다. 사진은 다시 골라 주세요.{' '}
+            <button type="button" className="text-btn" onClick={() => (clearDraft(draftKey(editing)), open(editing))}>
+              처음부터 쓰기
+            </button>
+          </p>
+        )}
         <label className="photo-wide">
           {shown ? <img src={shown} alt="" /> : <span className="photo-empty">+ 사진 (선택)</span>}
           <input
@@ -104,7 +122,7 @@ function ContentEditor<T extends { id: string; image?: string; createdAt: number
             사진 빼기
           </button>
         )}
-        {props.fields(editing)}
+        {props.fields(draft ? ({ ...editing, ...draft } as T) : editing)}
         <div className="modal-actions">
           {editing && (
             <button type="button" className="btn btn-line" onClick={() => open(null)}>

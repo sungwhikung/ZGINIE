@@ -34,7 +34,9 @@ export function AdminBooks() {
   const [last, setLast] = useState<Pick<Book, 'subject' | 'grade'>>();
 
   const needle = q.trim();
-  const list = (books ?? []).filter((b) => !needle || matchesBook(b, needle));
+  const [status, setStatus] = useState<BookStatus | ''>('');
+  const found = (books ?? []).filter((b) => !needle || matchesBook(b, needle));
+  const list = found.filter((b) => !status || b.status === status);
 
   function finish(saved?: Pick<Book, 'subject' | 'grade'>) {
     if (from) navigate('/admin/books', { replace: true, state: null });
@@ -94,7 +96,14 @@ export function AdminBooks() {
         <label className="search">
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="책 제목, 저자" aria-label="책 검색" />
         </label>
-        {list.length === 0 && <Empty title="등록한 책이 없습니다" />}
+        <div className="chips book-status" role="group" aria-label="판매 상태">
+          {(['', ...STATUSES] as const).map((s) => (
+            <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>
+              {s || '전체'} {found.filter((b) => !s || b.status === s).length}
+            </button>
+          ))}
+        </div>
+        {list.length === 0 && <Empty title={books?.length ? '조건에 맞는 책이 없습니다' : '등록한 책이 없습니다'} />}
         <div className="admin-list">
           {list.map((b) => (
             <div key={b.id} className="admin-row">
